@@ -44,4 +44,19 @@ struct Metrics {
 // One UTF-8 line. Fit whole scalars and an ellipsis within the advance width.
 // Use a parent Clip for strict ink bounds, including overhanging italics.
 void label(Ui& ui, const Font& font, std::string_view text, Rect box, Type type);
+
+// Wrap at ASCII spaces and explicit LF or CRLF breaks. Split an overlong word
+// at scalar boundaries. Only full lines fit. Show an ellipsis on the last line
+// if the remaining text won't fit, and validate even the hidden suffix.
+struct ParagraphMetrics {
+    Error error = Error::ok;
+    float width = 0, height = 0;
+    uint32_t lines = 0;
+    bool truncated = false;
+    bool operator==(const ParagraphMetrics&) const = default;
+};
+[[nodiscard]] ParagraphMetrics measure_paragraph(const Font& font, std::string_view text, Rect box,
+                                                 Type type, float line_height);
+[[nodiscard]] ParagraphMetrics paragraph(Ui& ui, const Font& font, std::string_view text, Rect box,
+                                         Type type, float line_height);
 } // namespace rift

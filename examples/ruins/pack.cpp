@@ -151,8 +151,13 @@ void result(App& app, Rect safe) {
     u.image(image, icon(won ? 11 : 0));
     title(u, won ? "The sunstone" : "Aster has fallen", {r.x, r.y + 134, r.w, 44}, 32, ivory,
           Align::center);
-    body(u, won ? "The gate is yours." : "Try a ward before striking.", {r.x, r.y + 182, r.w, 27}, 19,
-         quiet, Align::center);
+    const auto message = won ? "The Warden falls. The sunstone lights the path through the gate."
+                             : "Raise a ward before you strike to block the Warden's next blow.";
+    const auto text = paragraph(u, atlas::body, message, {r.x + 29, r.y + 176, r.w - 58, 44},
+                                {18, quiet, Align::center}, 22);
+    if (text.truncated) {
+        return u.reject(Error::layout);
+    }
     ornament(u, {x, r.y + 225}, r.w * .70f);
     const auto restart = centered({x, r.bottom() - 53}, r.w - 70, 46);
     const auto state = u.control("run.again", "Play again", restart);

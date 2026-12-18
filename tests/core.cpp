@@ -318,6 +318,42 @@ void text(Ui& ui) {
     CHECK(ui.finish() == Error::ok);
     CHECK(ui.view().quads.size() == 2);
     CHECK(ui.view().quads[1].xy[0].x == 17);
+
+    const Rect copy{24, 16, 19, 36};
+    const Type body{10, red};
+    const auto a = measure_paragraph(f, "A A A", copy, body, 12);
+    CHECK(a.error == Error::ok && a.lines == 2 && a.width == 19 && a.height == 24 && !a.truncated);
+    CHECK(ui.begin(screen, 1) == Error::ok);
+    const auto b = paragraph(ui, f, "A A A", copy, body, 12);
+    CHECK(a == b);
+    CHECK(ui.finish() == Error::ok);
+    CHECK(ui.view().quads.size() == 3);
+    CHECK(ui.view().quads[2].xy[0] == Point{24, 31});
+    CHECK(ui.view().batches[0].clip == copy);
+
+    CHECK(measure_paragraph(f, "A\r\n\nA", copy, body, 12).lines == 3);
+    CHECK(measure_paragraph(f, "A\n", copy, body, 12).lines == 2);
+    CHECK(measure_paragraph(f, "", copy, body, 12).lines == 0);
+    CHECK(measure_paragraph(f, "  A  ", copy, body, 12).width == 7);
+    CHECK(measure_paragraph(f, "AAAAA", copy, body, 12).lines == 3);
+    CHECK(measure_paragraph(f, "A A", copy, {10, red, Align::start, 1}, 12).lines == 2);
+    CHECK(measure_paragraph(f, "\xc3\xa9\xc3\xa9", {0, 0, 6, 24}, body, 12).lines == 2);
+    CHECK(measure_paragraph(f, "A", copy, body, 37).truncated);
+    CHECK(measure_paragraph(f, "A", copy, body, nan_value).error == Error::layout);
+    CHECK(measure_paragraph(f, "A", copy, body, 0).error == Error::layout);
+    CHECK(measure_paragraph(f, "A", {0, 0, 1, 24}, body, 12).truncated);
+    CHECK(measure_paragraph(f, "A\rA", copy, body, 12).error == Error::text);
+    CHECK(ui.begin(screen, 1) == Error::ok);
+    const auto cut = paragraph(ui, f, "AAA\nAAAA", {10, 10, 13, 12}, body, 12);
+    CHECK(cut.lines == 1 && cut.truncated && cut.width == 13);
+    CHECK(ui.finish() == Error::ok);
+    CHECK(ui.view().quads.size() == 2);
+    CHECK(ui.view().quads[1].xy[0].x == 17);
+    const auto revision = ui.view().revision;
+    CHECK(ui.begin(screen, 1) == Error::ok);
+    const auto invalid = paragraph(ui, f, "A\nA\nA\n\xed\xa0\x80", copy, body, 12);
+    CHECK(invalid.error == Error::text);
+    CHECK(ui.finish() == Error::text && ui.view().revision == revision);
 }
 uint32_t random32(uint32_t& seed) {
     seed ^= seed << 13;
