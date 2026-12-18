@@ -1,0 +1,59 @@
+#pragma once
+#include <charconv>
+#include <rift/client.hpp>
+
+// Command names and event semantics are the same in a scripted replay
+// and in the development host. Only the transport and clock differ.
+namespace rift::commands {
+template <class Driver> bool key(Driver& driver, std::string_view name) {
+    struct Binding {
+        std::string_view name;
+        EventKind kind;
+    };
+    constexpr Binding bindings[]{{"accept", EventKind::accept},     {"next", EventKind::next},
+                                 {"previous", EventKind::previous}, {"up", EventKind::above},
+                                 {"down", EventKind::below},        {"left", EventKind::left},
+                                 {"right", EventKind::right},       {"cancel", EventKind::cancel}};
+    for (const auto& binding : bindings) {
+        if (binding.name == name) {
+            (void)driver.input({binding.kind});
+            return true;
+        }
+    }
+    if (name == "menu" || name == "back") {
+        return driver.shortcut(name == "menu" ? Shortcut::menu : Shortcut::back);
+    }
+    if (name.size() == 1 && name[0] >= '1' && name[0] <= '5') {
+        return driver.shortcut(Shortcut(int(Shortcut::slot1) + name[0] - '1'));
+    }
+    return false;
+}
+
+template <class Driver>
+bool pointer(Driver& driver, const Ui& ui, std::string_view op, std::string_view id,
+             std::string_view amount) {
+    const View view = ui.view();
+    const Control* c = view.find(id);
+    if (!c || !view.actionable(*c) || ui.recording() || ui.error() != Error::ok) {
+        return false;
+    }
+    const auto center = c->bounds.center();
+    if (op == "wheel" && !amount.empty()) {
+        int rows = 0;
+        const auto* end = amount.data() + amount.size();
+        const auto result = std::from_chars(amount.data(), end, rows);
+        return result.ptr == end && result.ec == std::errc{} && rows >= -4096 && rows <= 4096 &&
+               rows != 0 && driver.input({EventKind::wheel, center, 0, 0, float(rows)});
+    }
+    if (!amount.empty() || (op == "down" && ui.pointer_active())) {
+        return false;
+    }
+    if (op != "down" && op != "move" && op != "up") {
+        return false;
+    }
+    const auto kind = op == "down" ? EventKind::down : op == "move" ? EventKind::move : EventKind::up;
+    // A synthetic up cannot complete a real mouse or touchscreen press.
+    (void)driver.input({kind, center, UINT64_MAX, 0});
+    return true;
+}
+} // namespace rift::commands

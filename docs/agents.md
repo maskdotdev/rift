@@ -41,6 +41,7 @@ step reports the line and current focus to stderr and exits nonzero.
 | `tap ID` | Send a down and up through the center of an actionable control. |
 | `down ID`, `move ID`, `up ID` | Build a gesture using the named control's center. Events follow physical hit testing. |
 | `key left`, `right`, `up`, `down`, `next`, `previous` | Navigate by geometry or declaration order. Use `key` before each direction. |
+| `key 1` through `key 5` | Activate one of the game’s numbered shortcuts. |
 | `key accept`, `key cancel` | Activate focus or cancel pointer capture. |
 | `key menu`, `key back`, `back` | Open the project's menu or send its back shortcut. |
 | `wheel ID ROWS` | Scroll at a visible control by a signed number of rows, from −4096 to 4096. Fails when nothing can move. |
@@ -63,6 +64,21 @@ step reports the line and current focus to stderr and exits nonzero.
 ./rift live capture out/equipped.png
 ./rift live quit
 ```
+
+Live sessions accept the same pointer, wheel and key commands as traces.
+For example, with `./rift dev --project examples/starter` running, use
+
+```sh
+./rift live wheel waypoint.2 2 --project examples/starter
+./rift live down waypoint.11 --project examples/starter
+./rift live move waypoint.8 --project examples/starter
+./rift live key cancel --project examples/starter
+```
+
+Start a gesture with `down` and end it with `up` or `key cancel`. Inspect
+again after a scroll because a virtualized control can leave the screen.
+A synthetic release cannot finish a player's physical press. A successful
+reload cancels any active gesture. The next press starts on the new frame.
 
 Use `--target desktop`, `--target ios-sim` or `--target android` when several
 sessions are active. With `--project DIR` pass the same directory to both

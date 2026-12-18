@@ -44,8 +44,23 @@ def args():
     dev.add_argument("--port", type=int, default=0, help="optional local web port")
     live = project_command("live", "inspect and control native development sessions")
     live.add_argument("--target", choices=("desktop", "ios-sim", "android"))
-    live.add_argument("action", choices=("sessions", "inspect", "tap", "key", "capture", "quit"))
+    live.add_argument(
+        "action",
+        choices=(
+            "sessions",
+            "inspect",
+            "tap",
+            "down",
+            "move",
+            "up",
+            "wheel",
+            "key",
+            "capture",
+            "quit",
+        ),
+    )
     live.add_argument("value", nargs="?")
+    live.add_argument("rows", nargs="?", type=int, help="signed row count for wheel")
     commands.add_parser("bake", help="rebuild the example atlas using SDL3 and FreeType")
     check = project_command("check", "run tests and scenario replays")
     check.add_argument("--sanitize", action="store_true", help="ASan and UBSan in Debug")
@@ -123,7 +138,7 @@ def main():
             else:
                 hot.develop(option.hidden)
         else:
-            reply = hot.request(option.action, option.value, option.target)
+            reply = hot.request(option.action, option.value, option.target, option.rows)
             print(json.dumps(reply))
             if not reply["ok"]:
                 sys.exit(1)

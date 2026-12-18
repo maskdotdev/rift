@@ -93,8 +93,11 @@ def verify(folder, target):
         )
         assert wait("rejected")["reason"] == "state"
         assert ring_label() == "Riftkeeper"
+        assert request("down", "pack.close")["ui"]["capture"] == "pack.close"
         header.write_text(original, encoding="utf-8")
         wait("reloaded")
+        assert request("inspect")["ui"]["capture"] == ""
+        assert request("up", "pack.close")["page"] == "pack"
         assert ring_label() == "Oathkeeper"
 
         # The standalone boot probe can draw this module. The actual session

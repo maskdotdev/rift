@@ -1,4 +1,5 @@
 #include "game.hpp"
+#include "../commands.hpp"
 #if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
 #include "mobile.hpp"
 #endif
@@ -50,30 +51,6 @@ bool report(uint32_t attempted, uint32_t active, const char* reason) {
     return finish(out, Path("status.tmp"), Path("status.json"));
 }
 
-bool press(Module& game, std::string_view arg) {
-    struct Binding {
-        const char* name;
-        EventKind action;
-    };
-    constexpr Binding bindings[]{{"accept", EventKind::accept},     {"next", EventKind::next},
-                                 {"previous", EventKind::previous}, {"up", EventKind::above},
-                                 {"down", EventKind::below},        {"left", EventKind::left},
-                                 {"right", EventKind::right},       {"cancel", EventKind::cancel}};
-    for (const auto& item : bindings) {
-        if (item.name != arg) {
-            continue;
-        }
-        game.input({item.action});
-        return true;
-    }
-    if (arg == "menu") {
-        return game.shortcut(Shortcut::menu);
-    }
-    if (arg == "back") {
-        return game.shortcut(Shortcut::back);
-    }
-    return false;
-}
 } // namespace
 
 Module::~Module() {
@@ -195,8 +172,8 @@ bool Control::poll(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter
     if (!in) {
         return redraw;
     }
-    char op[16]{}, arg[64]{};
-    const int fields = std::fscanf(in, "%32[0-9a-f] %15s %63s", request_.data(), op, arg);
+    char op[16]{}, arg[64]{}, amount[8]{};
+    const int fields = std::fscanf(in, "%32[0-9a-f] %15s %63s %7s", request_.data(), op, arg, amount);
     std::fclose(in);
     SDL_RemovePath(Path("request").text);
     if (fields < 2 || std::strlen(request_.data()) != 32) {
@@ -208,9 +185,10 @@ bool Control::poll(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter
     ok_ = quit || capture_ || std::strcmp(op, "inspect") == 0;
     if (std::strcmp(op, "tap") == 0) {
         ok_ = game.tap(arg);
-    }
-    if (std::strcmp(op, "key") == 0) {
-        ok_ = press(game, arg);
+    } else if (std::strcmp(op, "key") == 0) {
+        ok_ = commands::key(game, arg);
+    } else if (!ok_) {
+        ok_ = commands::pointer(game, game.ui(), op, arg, amount);
     }
     return true;
 }

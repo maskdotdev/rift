@@ -1,3 +1,4 @@
+#include "commands.hpp"
 #include "project.hpp"
 #include <rift/agent.hpp>
 #include <rift/client.hpp>
@@ -112,14 +113,8 @@ bool step(Probe& p, Str line) {
         return !extra.empty() && check(p, arg, extra);
     }
     auto& app = p.app;
-    if (op == "wheel") {
-        int rows;
-        const auto* control = app.ui.view().find(arg);
-        if (!control || !dimension(extra, rows, -4096, 4096) || rows == 0) {
-            return false;
-        }
-        return p.client.input({EventKind::wheel, control->bounds.center(), 0, 0, float(rows)}) &&
-               p.refresh();
+    if (op == "wheel" || op == "down" || op == "move" || op == "up") {
+        return commands::pointer(p.client, app.ui, op, arg, extra) && p.refresh();
     }
     if (!extra.empty()) {
         return false;
@@ -130,21 +125,6 @@ bool step(Probe& p, Str line) {
             return false;
         }
         app.intent(result.action.target);
-    } else if (op == "down" || op == "up" || op == "move") {
-        const Control* control = app.ui.view().find(arg);
-        if (!control || !control->enabled) {
-            return false;
-        }
-        const auto center = control->bounds.center();
-        if (op == "down") {
-            (void)p.client.input({EventKind::down, center});
-        }
-        if (op == "move") {
-            (void)p.client.input({EventKind::move, center});
-        }
-        if (op == "up") {
-            (void)p.client.input({EventKind::up, center});
-        }
     } else if (op == "size") {
         if (!size(p, arg)) {
             return false;
@@ -161,25 +141,7 @@ bool step(Probe& p, Str line) {
             return false;
         }
     } else if (op == "key") {
-        if (arg == "menu" || arg == "back") {
-            return p.client.shortcut(arg == "menu" ? Shortcut::menu : Shortcut::back) && p.refresh();
-        }
-        struct Pair {
-            Str name;
-            EventKind kind;
-        };
-        constexpr Pair keys[]{{"up", EventKind::above},      {"down", EventKind::below},
-                              {"left", EventKind::left},     {"right", EventKind::right},
-                              {"next", EventKind::next},     {"previous", EventKind::previous},
-                              {"accept", EventKind::accept}, {"cancel", EventKind::cancel}};
-        for (const Pair& pair : keys) {
-            if (arg != pair.name) {
-                continue;
-            }
-            (void)p.client.input({pair.kind});
-            return p.refresh();
-        }
-        return false;
+        return commands::key(p.client, arg) && p.refresh();
     } else {
         return false;
     }

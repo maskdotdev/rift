@@ -301,7 +301,12 @@ def sessions(selected):
         yield header
 
 
-def request(op, value=None, target=None):
+def request(op, value=None, target=None, rows=None):
+    if op == "wheel":
+        if rows is None or rows == 0 or abs(rows) > 4096:
+            raise ValueError("wheel requires a signed row count in ±1..4096")
+    elif rows is not None:
+        raise ValueError("only wheel accepts a row count")
     active = list(sessions(target))
     if op == "sessions":
         if value:
@@ -320,10 +325,10 @@ def request(op, value=None, target=None):
         raise ValueError("invalid session directory")
     folder = root / header["directory"]
     arg = ""
-    if op in ("tap", "key"):
+    if op in ("tap", "key", "down", "move", "up", "wheel"):
         if not value or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,47}", value):
             raise ValueError("supply a valid control id or key")
-        arg = value
+        arg = value if rows is None else f"{value} {rows}"
     elif op == "capture":
         if not value:
             raise ValueError("supply a PNG output path")
