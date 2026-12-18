@@ -101,6 +101,22 @@ It preserves insertion order at ties. Reset the scene before building it.
 Use `Ui::image`, `nine_slice`, `stroke`, `line`, `gradient` and `polygon` to
 paint UI over the world. Adjacent quads sharing a page and clip batch together.
 
+For a mirrored or rotated sprite, pass a `rift::Pose`. Its pivot is normalized
+within the destination rectangle. A bottom-center pivot keeps an actor's
+feet fixed as it leans. Positive angles are clockwise in screen coordinates.
+The sprite's layer and ground depth remain independent of its pose.
+
+```cpp
+rift::Sprite actor{bounds, texture, ground_y};
+scene.add(actor, {.radians = lean, .pivot = {0.5f, 1.f}, .flip_x = facing_left});
+ui.sprite(icon_rect, icon, {.radians = angle});
+```
+
+Ordinary `scene.add(actor)` skips transform storage and trigonometry during
+submission. Controls use explicit axis-aligned hit areas. Keep these stable
+when nearby artwork moves. A custom renderer must accept both winding orders
+and match vertices to the source UV corners in TL, TR, BR, BL order.
+
 Page zero draws untextured geometry. Page one names the first declared
 `TexturePage`. A white texel from your atlas lets solid fills share a batch
 with icons. The host validates every PNG's dimensions on load. Supply

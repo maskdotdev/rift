@@ -423,6 +423,36 @@ uint32_t random32(uint32_t& seed) {
     seed ^= seed << 5;
     return seed;
 }
+void poses(Ui& ui, Scene& scene) {
+    constexpr float turn = 1.57079632679f;
+    constexpr Rect area{100, 100, 30, 10};
+    constexpr Image sample{1, {.25f, .25f, .5f, .5f}};
+    scene.reset();
+    scene.add({area, sample, 14, 0, red}, {.flip_x = true});
+    scene.add({area, sample, 12}, {turn, {0, 0}});
+    CHECK(ui.begin(screen, 1) == Error::ok);
+    scene.paint(ui);
+    ui.sprite({-22, 5, 20, 10}, sample, {turn, {1, 1}});
+    ui.sprite({-99, 5, 20, 10}, sample, {turn});
+    CHECK(ui.finish() == Error::ok);
+    const auto frame = ui.view();
+    CHECK(frame.quads.size() == 3 && frame.batches.size() == 1 && frame.culled == 1);
+    CHECK(frame.quads[0].uv == sample.uv && frame.quads[0].top == Color{});
+    CHECK(frame.quads[0].xy[0] == Point{100, 100});
+    CHECK(std::abs(frame.quads[0].xy[2].x - 90) < .001f);
+    CHECK(std::abs(frame.quads[0].xy[2].y - 130) < .001f);
+    CHECK(frame.quads[1].xy[0] == Point{130, 100} && frame.quads[1].top == red);
+    CHECK(ui.begin(screen, 1) == Error::ok);
+    ui.sprite(area, sample, {.pivot = {1.01f, 0}});
+    CHECK(ui.finish() == Error::geometry && ui.view().revision == frame.revision);
+    scene.reset();
+    scene.add({area, sample, 0}, {nan_value});
+    CHECK(scene.error() == Error::geometry);
+    CHECK(ui.begin(screen, 1) == Error::ok);
+    ui.sprite(area, {2}, {turn});
+    CHECK(ui.finish() == Error::texture && ui.view().revision == frame.revision);
+}
+
 void sorting(Ui& ui, Scene& scene) {
     uint32_t seed = 9987;
     for (const size_t n : {1u, 31u, 32u, 33u, 4096u}) {
@@ -473,6 +503,7 @@ int main() {
     scrolling(*ui);
     layout();
     text(*ui);
+    poses(*ui, *scene);
     sorting(*ui, *scene);
     CHECK(allocations == before);
     std::printf("{\"checks\":%llu,\"new_calls\":%zu,\"ui_bytes\":%zu,\"scene_bytes\":%zu}\n",

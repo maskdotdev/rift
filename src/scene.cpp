@@ -28,9 +28,24 @@ void Scene::add(Sprite sprite) {
     if (count_ && order_[count_ - 1].key > key) {
         sorted_ = false;
     }
-    sprites_[count_] = sprite;
-    order_[count_] = {key, uint16_t(count_)};
+    sprites_[count_] = {sprite.destination, sprite.image, sprite.tint};
+    order_[count_] = {key, uint16_t(count_), false};
     ++count_;
+}
+void Scene::add(Sprite sprite, Pose pose) {
+    if (error_ != Error::ok) {
+        return;
+    }
+    if (!pose.valid()) {
+        error_ = Error::geometry;
+        return;
+    }
+    add(sprite);
+    if (error_ == Error::ok && !pose.identity()) {
+        assert(count_ > 0 && count_ <= sprite_limit);
+        order_[count_ - 1].transformed = true;
+        poses_[count_ - 1] = pose;
+    }
 }
 void Scene::sort() {
     if (sorted_) {
@@ -78,8 +93,13 @@ void Scene::paint(Ui& ui) {
     }
     sort();
     for (size_t i = 0; i < count_; ++i) {
-        const Sprite& s = sprites_[order_[i].index];
-        ui.image(s.destination, s.image, s.tint);
+        const auto entry = order_[i];
+        const Visual& s = sprites_[entry.index];
+        if (entry.transformed) {
+            ui.sprite(s.destination, s.image, poses_[entry.index], s.tint);
+        } else {
+            ui.image(s.destination, s.image, s.tint);
+        }
     }
 }
 } // namespace rift

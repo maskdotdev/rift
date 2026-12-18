@@ -53,8 +53,19 @@ struct Image {
     uint16_t page = 0;
     Rect uv{0, 0, 1, 1};
 };
+// Mirror in local space, then rotate clockwise around the normalized pivot.
+// Pivot (0,0) is the destination's upper left, (0.5,1) its bottom center.
+struct Pose {
+    float radians = 0;
+    Point pivot{.5f, .5f};
+    bool flip_x = false, flip_y = false;
+    bool valid() const {
+        return std::isfinite(radians) && pivot.x >= 0 && pivot.x <= 1 && pivot.y >= 0 && pivot.y <= 1;
+    }
+    bool identity() const { return radians == 0 && !flip_x && !flip_y; }
+};
 struct Quad {
-    std::array<Point, 4> xy; // clockwise from top left
+    std::array<Point, 4> xy; // Positions in UV corner order (TL, TR, BR, BL). Mirrors reverse winding.
     Rect uv;
     Color top, bottom;
 };
@@ -147,6 +158,7 @@ class Ui final {
     void stroke(Rect area, float width, Color color);
     void line(Point a, Point b, float width, Color color);
     void image(Rect area, Image source, Color tint = {});
+    void sprite(Rect area, Image source, Pose pose, Color tint = {});
     void polygon(std::array<Point, 4> points, Color top, Color bottom);
     // inset_dst is in logical units, inset_uv is relative to the whole texture.
     void nine_slice(Rect area, Image source, Insets inset_dst, Insets inset_uv, Color tint = {});
@@ -179,6 +191,7 @@ class Ui final {
     bool check(Image image);
     void emit(const Quad& quad, uint16_t page);
     void rectangle(Rect area, Image source, Color top, Color bottom);
+    void quad(std::array<Point, 4> points, Image source, Color top, Color bottom);
     void reconcile();
     void navigate(EventKind kind);
 

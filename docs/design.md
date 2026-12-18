@@ -19,7 +19,9 @@ No display list borrows text, application objects or GPU pointers.
 
 All logical bounds are half open. Earlier paint is behind later paint. Batching
 joins only adjacent texture and clip matches. World sprites have an explicit
-ground depth separate from the visible image origin. UI drawing is in logical
+ground depth separate from the visible image origin. Rotated sprites cull
+against their transformed bounds. Quad order refers to texture corners and
+reflected sprites reverse winding. Disable backface culling. UI drawing is in logical
 units. Device pixels, safe insets, orientation and viewport conversion belong
 to the host. Later controls, including disabled ones, block hits underneath.
 Keyboard, gamepad and agent actions require a clear hit at the clipped center.

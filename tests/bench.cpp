@@ -60,7 +60,7 @@ template <typename Fn> bool measure_scene(Data& d, const char* name, Fn render) 
     return calls == 0;
 }
 
-Error crowd(App& app, uint32_t tick) {
+template <bool rotated> Error crowd(App& app, uint32_t tick) {
     auto& scene = app.scene;
     auto& ui = app.ui;
     scene.reset();
@@ -70,7 +70,13 @@ Error crowd(App& app, uint32_t tick) {
     for (uint32_t i = 0; i < sprite_limit; ++i) {
         const float x = float((i * 47 + tick * 3) % 1248);
         const float y = float((i * 107 + tick * 5) % 688);
-        scene.add({{x, y, 32, 32}, skin::icon(int(i % 16)), y, int8_t(i % 3)});
+        const Sprite sprite{{x, y, 32, 32}, skin::icon(int(i % 16)), y, int8_t(i % 3)};
+        if constexpr (rotated) {
+            const float angle = float((tick + i) % 1024) * .006135923f;
+            scene.add(sprite, {angle, {.5f, .75f}, bool(i % 2)});
+        } else {
+            scene.add(sprite);
+        }
     }
     scene.paint(ui);
     return ui.finish();
@@ -133,7 +139,11 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::putchar(',');
-    if (!measure_scene(d, "depth_sort_4096", [&](uint32_t i) { return crowd(app, i); })) {
+    if (!measure_scene(d, "depth_sort_4096", [&](uint32_t i) { return crowd<false>(app, i); })) {
+        return 1;
+    }
+    std::putchar(',');
+    if (!measure_scene(d, "rotate_4096", [&](uint32_t i) { return crowd<true>(app, i); })) {
         return 1;
     }
     const bool within = !budget_us || d.worst_p99 <= uint64_t(budget_us) * 1000;

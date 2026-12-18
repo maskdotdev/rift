@@ -232,9 +232,31 @@ void Ui::stroke(Rect r, float width, Color color) {
     fill({r.right() - width, r.y + width, width, r.h - 2 * width}, color);
 }
 void Ui::polygon(std::array<Point, 4> p, Color top, Color bottom) {
-    if (!ready()) {
+    if (ready()) {
+        quad(p, white_, top, bottom);
+    }
+}
+void Ui::sprite(Rect area, Image source, Pose pose, Color tint) {
+    if (!ready() || !check(source)) {
         return;
     }
+    if (!valid(area) || !pose.valid()) {
+        return reject(Error::geometry);
+    }
+    if (pose.identity() || area.empty()) {
+        return rectangle(area, source, tint, tint);
+    }
+    const float dx = area.w * pose.pivot.x, dy = area.h * pose.pivot.y;
+    const Point pivot{area.x + dx, area.y + dy};
+    const float c = std::cos(pose.radians), s = std::sin(pose.radians);
+    const auto place = [&](float x, float y) {
+        x = pose.flip_x ? dx - x : x - dx;
+        y = pose.flip_y ? dy - y : y - dy;
+        return Point{pivot.x + c * x - s * y, pivot.y + s * x + c * y};
+    };
+    quad({place(0, 0), place(area.w, 0), place(area.w, area.h), place(0, area.h)}, source, tint, tint);
+}
+void Ui::quad(std::array<Point, 4> p, Image source, Color top, Color bottom) {
     float min_x = p[0].x, max_x = min_x, min_y = p[0].y, max_y = min_y;
     for (Point v : p) {
         if (!valid(v)) {
@@ -250,7 +272,7 @@ void Ui::polygon(std::array<Point, 4> p, Color top, Color bottom) {
         ++back().culled;
         return;
     }
-    emit({p, white_.uv, top, bottom}, white_.page);
+    emit({p, source.uv, top, bottom}, source.page);
 }
 void Ui::line(Point a, Point b, float width, Color color) {
     if (!ready()) {

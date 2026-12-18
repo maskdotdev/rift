@@ -160,6 +160,30 @@ void pixels() {
         }
     }
     SDL_DestroyTexture(texture);
+
+    // An asymmetric texture distinguishes a mirror from a moved rectangle.
+    SDL_Surface* halves = SDL_CreateSurface(16, 16, SDL_PIXELFORMAT_RGBA32);
+    SDL_Rect left{0, 0, 8, 16};
+    CHECK(halves && SDL_FillSurfaceRect(halves, nullptr, SDL_MapSurfaceRGB(halves, 0, 0, 255)));
+    CHECK(SDL_FillSurfaceRect(halves, &left, SDL_MapSurfaceRGB(halves, 255, 0, 0)));
+    texture = SDL_CreateTextureFromSurface(sw, halves);
+    SDL_DestroySurface(halves);
+    CHECK(texture);
+    CHECK(ui->begin(screen, 1) == Error::ok);
+    ui->sprite({4, 4, 32, 32}, {1}, {.flip_x = true});
+    ui->sprite({44, 4, 32, 32}, {1}, {1.57079632679f});
+    CHECK(ui->finish() == Error::ok);
+    CHECK(renderer->draw(sw, ui->view(), {&texture, 1}, 1));
+    CHECK(SDL_RenderPresent(sw));
+    CHECK(renderer->stats().draws == 1);
+    const auto at = [&](int x, int y) {
+        Color c{};
+        CHECK(SDL_ReadSurfacePixel(dst.get(), x, y, &c.r, &c.g, &c.b, &c.a));
+        return c;
+    };
+    CHECK(at(10, 20) == rgb(0x0000ff) && at(30, 20) == rgb(0xff0000));
+    CHECK(at(60, 10) == rgb(0xff0000) && at(60, 30) == rgb(0x0000ff));
+    SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(sw);
 }
 } // namespace
