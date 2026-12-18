@@ -5,7 +5,7 @@
 #include <rift/reload.hpp>
 
 namespace rift::live {
-inline constexpr uint32_t protocol = 1;
+inline constexpr uint32_t protocol = 2;
 struct Api {
     uint32_t version;
     size_t size, ui_bytes, state_bytes;

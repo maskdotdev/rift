@@ -108,6 +108,22 @@ Range Grid::visible() const {
     };
     return {limit(first), limit(last)};
 }
+bool Grid::reveal(uint32_t index) {
+    if (!usable() || index >= count) {
+        return false;
+    }
+    const double top = double(index / columns) * (double(cell_height) + gap);
+    const double bottom = top + cell_height;
+    const double limit = max_offset();
+    offset = std::clamp(offset, 0., limit);
+    if (top < offset || cell_height > viewport.h) {
+        offset = top;
+    } else if (bottom > offset + viewport.h) {
+        offset = bottom - viewport.h;
+    }
+    offset = std::clamp(offset, 0., limit);
+    return true;
+}
 Rect Grid::cell(uint32_t i) const {
     if (!usable() || i >= count) {
         return {};

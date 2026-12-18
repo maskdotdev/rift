@@ -108,13 +108,15 @@ enum class EventKind : uint8_t {
     below,
     next,
     previous,
-    accept
+    accept,
+    wheel
 };
 struct Event {
     EventKind kind;
     Point position{};
     uint64_t pointer = 0;
     uint64_t touch_device = 0; // Zero for a hovering pointer.
+    float wheel_lines = 0;     // Positive moves toward later rows.
 };
 struct Intent {
     Name target{};
@@ -152,6 +154,8 @@ class Ui final {
     // participate in hit testing or focus. Caller controls whether to emit a modal background.
     State control(std::string_view name, std::string_view label, Rect area, Role role = Role::button,
                   bool enabled = true, bool selected = false);
+    // Offer active grids the event before dispatch(). Stop on true and repaint.
+    [[nodiscard]] bool scroll(Grid& grid, Event event);
     [[nodiscard]] Intent dispatch(Event event);
     bool focus(std::string_view name);
     void cancel();
@@ -188,6 +192,7 @@ class Ui final {
     Image white_{};
     Name focus_{}, capture_{}, hover_{};
     Point pointer_position_{}, press_position_{};
+    Rect drag_area_{};
     uint64_t pointer_id_ = 0, touch_device_ = 0;
     bool has_pointer_ = false, pointer_active_ = false, navigation_ = false;
 };

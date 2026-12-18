@@ -262,6 +262,55 @@ void overlays(Ui& ui) {
     malformed.data.fill('x');
     CHECK(malformed.view().size() == malformed.data.size());
 }
+void scrolling(Ui& ui) {
+    Grid grid{{0, 0, 100, 105}, 1'000'000, 1, 50, 5};
+    const auto redraw = [&]() {
+        CHECK(ui.begin(screen) == Error::ok);
+        const auto visible = grid.visible();
+        for (auto i = visible.first; i < visible.end; ++i) {
+            char name[40];
+            std::snprintf(name, sizeof name, "loot.%u", i);
+            ui.control(name, "Loot", intersect(grid.cell(i), grid.viewport));
+        }
+        CHECK(ui.finish() == Error::ok);
+    };
+    redraw();
+    const Event down{EventKind::down, {19, 89}, 42, 19};
+    CHECK(!ui.dispatch(down));
+    CHECK(ui.captured().view() == "loot.1");
+    CHECK(!ui.scroll(grid, {EventKind::move, {19, 15}, 41, 19}));
+    CHECK(!ui.scroll(grid, {EventKind::move, {19, 87}, 42, 19}));
+    CHECK(ui.dispatch({EventKind::up, {19, 87}, 42, 19}).target.view() == "loot.1");
+    CHECK(!ui.dispatch(down));
+    CHECK(ui.scroll(grid, {EventKind::move, {19, 34}, 42, 19}));
+    CHECK(grid.offset == 55 && ui.pointer_active() && !ui.captured());
+    redraw();
+    CHECK(!ui.view().find("loot.0") && ui.view().find("loot.2"));
+    CHECK(ui.scroll(grid, {EventKind::up, {19, 34}, 42, 19}));
+    CHECK(!ui.pointer_active());
+    CHECK(!ui.dispatch({EventKind::up, {19, 34}, 42, 19}));
+    CHECK(!ui.dispatch(down));
+    // Motion events can be coalesced out. An up that crossed the threshold is still a drag.
+    CHECK(ui.scroll(grid, {EventKind::up, {19, 79}, 42, 19}));
+    CHECK(grid.offset == 65 && !ui.pointer_active());
+    CHECK(!ui.scroll(grid, {EventKind::wheel, {119, 30}, 0, 0, 1}));
+    CHECK(!ui.scroll(grid, {EventKind::wheel, {19, 30}, 0, 0, nan_value}));
+    CHECK(ui.scroll(grid, {EventKind::wheel, {19, 30}, 0, 0, .5f}));
+    CHECK(grid.offset == 92.5);
+    CHECK(ui.scroll(grid, {EventKind::wheel, {19, 30}, 0, 0, -20}));
+    CHECK(grid.offset == 0);
+    CHECK(!ui.scroll(grid, {EventKind::wheel, {19, 30}, 0, 0, -1}));
+    CHECK(grid.reveal(999999) && grid.offset == grid.max_offset());
+    CHECK(grid.reveal(999998) && grid.offset == grid.max_offset());
+    CHECK(!grid.reveal(1000000) && grid.offset == grid.max_offset());
+    CHECK(grid.reveal(0) && grid.offset == 0);
+    redraw();
+    CHECK(!ui.dispatch(down));
+    CHECK(ui.scroll(grid, {EventKind::move, {19, 34}, 42, 19}));
+    ui.cancel();
+    CHECK(!ui.scroll(grid, {EventKind::up, {19, 68}, 42, 19}));
+    CHECK(grid.offset == 55);
+}
 void layout() {
     CHECK(Viewport::fit(0, 720, {}, 2).scale == 0);
     CHECK(Viewport::fit(480, 360, {300, 0, 200, 0}, 1).scale == 0);
@@ -408,6 +457,7 @@ int main() {
     painting(*ui);
     routing(*ui);
     overlays(*ui);
+    scrolling(*ui);
     layout();
     text(*ui);
     sorting(*ui, *scene);

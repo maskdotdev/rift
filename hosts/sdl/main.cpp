@@ -148,7 +148,7 @@ bool Runtime::handle(const SDL_Event& e) {
     const auto before = game.ui().hovered();
     const bool nav = game.ui().navigation();
     const bool acted = game.input(action);
-    dirty |= action.kind != EventKind::move || nav || before != game.ui().hovered();
+    dirty |= acted || action.kind != EventKind::move || nav || before != game.ui().hovered();
     return acted;
 }
 

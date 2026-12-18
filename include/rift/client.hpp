@@ -51,6 +51,11 @@ template <class App> class Client final {
   public:
     App app;
     [[nodiscard]] bool input(Event event) {
+        if constexpr (requires { app.intercept(event); }) {
+            if (!app.ui.recording() && app.ui.error() == Error::ok && app.intercept(event)) {
+                return true;
+            }
+        }
         const auto action = app.ui.dispatch(event);
         if (action) {
             app.intent(action.target);

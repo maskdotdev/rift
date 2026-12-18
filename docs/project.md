@@ -53,6 +53,26 @@ weighted tracks and `rift::Clip` for a scoped intersection. Emit just
 `grid.visible().first` through `grid.visible().end - 1` for a virtual grid.
 Use the record ID in control names so scrolling never changes an item's identity.
 
+## Scroll a virtual inventory
+
+Store the grid in the app. Keep the viewport and count in sync with the current
+screen, carry the offset between frames and draw only the visible range in a
+`rift::Clip`. Offer input only to active scroll regions, front to back.
+
+```cpp
+bool App::intercept(rift::Event event) {
+    return pack_open && ui.scroll(items_grid, event);
+}
+```
+
+The optional hook runs before ordinary control dispatch. Returning true consumes
+the event and requests a new frame. The first six logical units distinguish a
+tap from a vertical drag. Once a drag owns the contact, releasing over a button
+cannot activate it. A positive `wheel_lines` value scrolls toward later rows.
+For controller navigation to a row that is outside the current display list,
+call `items_grid.reveal(index)` before painting and request its stable focus ID
+from `compose`. Save the logical scroll position if it should survive a reload.
+
 ## World and UI
 
 `rift::Isometric` maps tile coordinates to screen space and ground picks back

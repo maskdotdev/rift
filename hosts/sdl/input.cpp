@@ -91,6 +91,15 @@ bool translate(const SDL_Event& raw, Rect screen, int window_w, int window_h, Ev
         out.touch_device = uint64_t(raw.tfinger.touchID);
         out.pointer = uint64_t(raw.tfinger.fingerID);
         return true;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (raw.wheel.which == SDL_TOUCH_MOUSEID) {
+            return false;
+        }
+        out.kind = EventKind::wheel;
+        out.position = {screen.x + raw.wheel.mouse_x * screen.w / float(window_w),
+                        screen.y + raw.wheel.mouse_y * screen.h / float(window_h)};
+        out.wheel_lines = raw.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? raw.wheel.y : -raw.wheel.y;
+        return std::isfinite(out.wheel_lines) && out.wheel_lines != 0;
     case SDL_EVENT_MOUSE_MOTION:
         if (raw.motion.which == SDL_TOUCH_MOUSEID) {
             return false;

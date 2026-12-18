@@ -1,5 +1,6 @@
 #include <rift/ui.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -29,6 +30,7 @@ const Control* View::hit(Point p) const {
 
 void Ui::cancel() {
     capture_ = hover_ = {};
+    drag_area_ = {};
     has_pointer_ = false;
     pointer_active_ = false;
 }
@@ -115,6 +117,55 @@ void Ui::navigate(EventKind kind) {
     }
 }
 
+bool Ui::scroll(Grid& grid, Event event) {
+    if (recording_ || error_ != Error::ok || !grid.usable() || !valid(event.position)) {
+        return false;
+    }
+    const auto maximum = grid.max_offset();
+    if (maximum <= 0) {
+        return false;
+    }
+    const auto move_by = [&](double delta) {
+        const auto from = std::clamp(grid.offset, 0., maximum);
+        grid.offset = std::clamp(from + delta, 0., maximum);
+        return grid.offset != from;
+    };
+    if (event.kind == EventKind::wheel) {
+        if (pointer_active_ || !grid.viewport.contains(event.position) ||
+            !std::isfinite(event.wheel_lines)) {
+            return false;
+        }
+        if (!move_by(event.wheel_lines * (double(grid.cell_height) + grid.gap))) {
+            return false;
+        }
+        pointer_position_ = event.position;
+        has_pointer_ = true;
+        navigation_ = false;
+        return true;
+    }
+    if (!pointer_active_ || pointer_id_ != event.pointer || touch_device_ != event.touch_device ||
+        (event.kind != EventKind::move && event.kind != EventKind::up) ||
+        !grid.viewport.contains(press_position_)) {
+        return false;
+    }
+    // Do not convert a pointer into a drag until it crosses six logical units.
+    // Retain the contact even at a boundary, where the offset cannot change.
+    const bool start = drag_area_.empty();
+    if (start ? std::abs(press_position_.y - event.position.y) < 6 : drag_area_ != grid.viewport) {
+        return false;
+    }
+    const auto previous = start ? press_position_ : pointer_position_;
+    move_by(double(previous.y) - event.position.y);
+    drag_area_ = grid.viewport;
+    capture_ = hover_ = {};
+    pointer_position_ = event.position;
+    has_pointer_ = false;
+    if (event.kind == EventKind::up) {
+        cancel();
+    }
+    return true;
+}
+
 Intent Ui::dispatch(Event event) {
     if (recording_) {
         reject(Error::phase);
@@ -149,6 +200,11 @@ Intent Ui::dispatch(Event event) {
         return {};
     }
     if (pointer_active_ && (pointer_id_ != event.pointer || touch_device_ != event.touch_device)) {
+        return {};
+    }
+    if (!drag_area_.empty()) {
+        // A disappearing scroll surface cannot return this contact to a button.
+        cancel();
         return {};
     }
     if (event.touch_device && !pointer_active_ && event.kind == EventKind::move) {

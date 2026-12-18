@@ -77,6 +77,8 @@ struct Grid {
     double max_offset() const;
     Range visible() const;
     Rect cell(uint32_t index) const;
+    // Move as little as possible to show this cell. Invalid indices leave offset unchanged.
+    [[nodiscard]] bool reveal(uint32_t index);
 };
 
 // Tile dimensions are the full diagonals of a diamond in logical units.

@@ -90,6 +90,15 @@ void input() {
     CHECK(sdl::translate(e, bounds, 400, 800, out) && out.kind == EventKind::below);
     e.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
     CHECK(sdl::translate(e, bounds, 400, 800, out) && out.kind == EventKind::accept);
+    e = {};
+    e.type = SDL_EVENT_MOUSE_WHEEL;
+    e.wheel.mouse_x = 150;
+    e.wheel.mouse_y = 90;
+    e.wheel.y = -1.5f;
+    CHECK(sdl::translate(e, bounds, 600, 1200, out));
+    CHECK(out.kind == EventKind::wheel && out.position == Point{100, 60} && out.wheel_lines == 1.5f);
+    e.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+    CHECK(sdl::translate(e, bounds, 600, 1200, out) && out.wheel_lines == -1.5f);
     e.type = SDL_EVENT_WINDOW_FOCUS_LOST;
     CHECK(sdl::translate(e, bounds, 400, 800, out) && out.kind == EventKind::cancel);
 }
