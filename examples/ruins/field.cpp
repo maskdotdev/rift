@@ -145,10 +145,10 @@ void actors(App& app, Layout l, bool active) {
         title(u, buffer, centered({right.x, foe.center().y - 46 * (1 - elapsed)}, 90, 42), 34, ivory,
               Align::center);
     }
-    if (m.effect_ms && m.notification[0]) {
+    if (m.effect_ms && m.notification != Notice::none) {
         const auto note = centered({left.x, hero.y - 12}, 150, 27);
         panel(u, note, shadow);
-        text_shadow(u, m.notification, note, 16, blue);
+        text_shadow(u, notices[size_t(m.notification)], note, 16, blue);
     }
 }
 

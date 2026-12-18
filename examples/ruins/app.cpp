@@ -98,12 +98,12 @@ void use_skill(Model& m, size_t index) {
     m.last_damage = m.last_return = 0;
     if (index == 3) {
         m.ward = true;
-        m.notification = "Ward raised";
+        m.notification = Notice::ward;
         return;
     }
     if (index == 4) {
         item_action(m, 2);
-        m.notification = "Health restored";
+        m.notification = Notice::healed;
         return;
     }
     ++m.turns;
@@ -121,13 +121,13 @@ void use_skill(Model& m, size_t index) {
     m.last_damage = std::min(m.foe, damage);
     m.foe -= m.last_damage;
     if (!m.foe) {
-        m.notification = "The gate opens";
+        m.notification = Notice::opened;
         return;
     }
     const int counter = m.ward ? 0 : index == 2 ? 5 : 15;
     m.last_return = std::min(counter, m.hero);
     m.hero -= m.last_return;
-    m.notification = m.ward ? "Blocked" : index == 2 ? "Slowed" : "";
+    m.notification = m.ward ? Notice::blocked : index == 2 ? Notice::slowed : Notice::none;
     m.ward = false;
     if (!m.hero) {
         m.page = Page::defeat;

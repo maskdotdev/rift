@@ -1,5 +1,6 @@
 #pragma once
 #include <rift/client.hpp>
+#include <rift/reload.hpp>
 #include <rift/scene.hpp>
 #include <rift/text.hpp>
 
@@ -34,6 +35,10 @@ inline constexpr const char* slot_keys[]{"act.strike", "act.ember", "act.frost",
 inline constexpr const char* slot_labels[]{"Strike", "Ember", "Frost", "Ward", "Tonic"};
 inline constexpr const char* tab_keys[]{"tab.all", "tab.gear", "tab.supplies"};
 
+enum class Notice : uint8_t { none, ward, healed, opened, blocked, slowed };
+inline constexpr const char* notices[]{"",        "Ward raised", "Health restored", "The gate opens",
+                                       "Blocked", "Slowed"};
+
 struct Model {
     Page page = Page::field;
     Group filter = Group::all;
@@ -43,7 +48,7 @@ struct Model {
     bool ward = false;
     int last_damage = 0, last_return = 0;
     uint32_t effect_ms = 0;
-    const char* notification = "";
+    Notice notification = Notice::none;
     bool active_slot(size_t index) const;
     bool usable() const;
     void act(std::string_view name);
@@ -57,6 +62,9 @@ class App final {
     rift::Ui ui;
     rift::Scene scene;
     Model model;
+    static constexpr uint32_t state_schema = 1;
+    void save(rift::reload::Writer& writer) const;
+    bool restore(rift::reload::Reader& reader);
     [[nodiscard]] rift::Error render(rift::Viewport view);
     // Keyboard shortcuts resolve through the same visible controls as the pad.
     bool shortcut(std::string_view key);

@@ -79,6 +79,10 @@ endif()
 
 if(RIFT_TESTS AND NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN AND
    dir STREQUAL "${PROJECT_SOURCE_DIR}/examples/ruins")
+  add_executable(rift_reload_tests ../../tests/reload.cpp)
+  rift_target(rift_reload_tests)
+  target_link_libraries(rift_reload_tests PRIVATE rift_project)
+  add_test(NAME reload_state COMMAND rift_reload_tests)
   add_executable(rift_bench ../../tests/bench.cpp ../../tests/allocations.cpp)
   rift_target(rift_bench)
   target_link_libraries(rift_bench PRIVATE rift_project)
