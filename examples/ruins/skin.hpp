@@ -88,6 +88,10 @@ inline void focus_mark(Ui& u, Rect r, State state) {
     diamond(u, p, 7, ink);
     diamond(u, p, 5, gold);
 }
+inline constexpr uint32_t impact_time(Skill skill) {
+    return skill == Skill::strike ? 95 : 250;
+}
+void skill_effect(Ui& ui, const Model& model, Rect hero, Rect foe, float scale);
 void pack(App& app, Rect safe);
 void result(App& app, Rect safe);
 } // namespace ruins::skin

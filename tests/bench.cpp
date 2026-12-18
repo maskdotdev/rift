@@ -119,8 +119,9 @@ int main(int argc, char** argv) {
                 "\"scene_bytes\":%zu,\"frames\":[",
                 sizeof(Ui), sizeof(Scene));
     if (!measure_scene(d, "encounter", [&](uint32_t i) {
-            app.model.last_damage = 22;
-            app.model.effect_ms = i % 750;
+            app.model.last_skill = Skill::ember;
+            app.model.last_damage = 42;
+            app.model.effect_ms = i % effect_duration;
             return app.render(desktop);
         })) {
         return 1;

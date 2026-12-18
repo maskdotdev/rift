@@ -99,12 +99,17 @@ void actors(App& app, Layout l, bool active) {
     const Point pivot = l.safe.center();
     const float y = pivot.y + (l.portrait ? 45 : (l.small ? 69 : 39) * scale);
     const Point left{pivot.x - dx, y + 51 * scale}, right{pivot.x + dx, y - 23 * scale};
-    const float elapsed = float(m.effect_ms) / 750.f;
-    const bool hit = m.last_damage != 0 && m.effect_ms;
-    const float lunge = hit ? std::max(0.f, elapsed * 4 - 3) * scale : 0;
+    const auto age = effect_duration - m.effect_ms;
+    const auto impact = impact_time(m.last_skill);
+    const bool attack = m.last_damage != 0 && m.effect_ms && m.foe;
+    const bool hit = attack && age >= impact;
+    const float recoil = hit ? std::max(0.f, 1 - float(age - impact) / 170) : 0;
+    const float lunge = attack && m.last_skill == Skill::strike
+                            ? std::max(0.f, 1 - std::abs(float(age) - float(impact)) / 100) * scale
+                            : 0;
     const float hero_size = 145 * scale, foe_size = (m.foe ? 183 : 113) * scale;
     const Rect hero = square({left.x + lunge * 35, left.y - hero_size * .44f - lunge * 8}, hero_size);
-    const Rect foe = square({right.x + lunge * 11, right.y - foe_size * .43f}, foe_size);
+    const Rect foe = square({right.x, right.y - foe_size * .43f}, foe_size);
     State s{};
     if (active) {
         s = u.control(m.foe ? "enemy" : "chest", m.foe ? "Strike the Warden" : "Claim relic", foe,
@@ -120,11 +125,13 @@ void actors(App& app, Layout l, bool active) {
     }
     app.scene.reset();
     app.scene.add({hero, actor(0), left.y});
-    app.scene.add({foe, actor(m.foe ? 2 : 3), right.y, 0, lunge > .25f ? rgb(0xffaa8a) : ivory});
+    app.scene.add({foe.shifted(11 * scale * recoil, 0), actor(m.foe ? 2 : 3), right.y, 0,
+                   recoil > .25f ? rgb(0xffaa8a) : ivory});
     app.scene.paint(u);
     if (m.ward) {
         u.image(square(hero.center(), hero_size * 1.16f), ring, rgb(0x68f9e5, 183));
     }
+    skill_effect(u, m, hero, foe, scale);
     const auto name = centered({right.x, foe.y - (m.foe ? 31 : 18)}, l.portrait ? 144.f : 177.f, 27);
     panel(u, name, rgb(0x08151c, 214));
     text_shadow(u, m.foe ? "Stone Warden" : "Open chest", name, l.small ? 16.f : 18.f);
@@ -135,11 +142,13 @@ void actors(App& app, Layout l, bool active) {
     if (s.focused || s.hot) {
         diamond(u, {right.x, name.y - 8}, 5, gold);
     }
-    if (hit && m.foe) {
+    if (hit) {
         char buffer[24]{};
         std::snprintf(buffer, sizeof buffer, "-%d", m.last_damage);
-        title(u, buffer, centered({right.x, foe.center().y - 46 * (1 - elapsed)}, 90, 42), 34, ivory,
-              Align::center);
+        const float t = float(age - impact) / float(effect_duration - impact);
+        title(u, buffer,
+              centered({right.x + foe_size * .13f, foe.center().y - (30 + 50 * t) * scale}, 90, 42), 34,
+              ivory, Align::center);
     }
     if (m.effect_ms && m.notification != Notice::none) {
         const auto note = centered({left.x, hero.y - 12}, 150, 27);
