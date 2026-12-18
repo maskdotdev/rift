@@ -33,7 +33,7 @@ def handler(directory):
                 return
             if self.path == "/":
                 path, mime = build.ROOT / "tools/live/browser.html", FILES["index.html"]
-            elif self.path == "/latest":
+            elif self.path in ("/latest", "/sync"):
                 path, mime = directory / "latest", "application/json"
             else:
                 match = re.fullmatch(r"/(rev-[0-9]+)/([a-zA-Z0-9.]+)", self.path)
@@ -43,6 +43,12 @@ def handler(directory):
                 path, mime = directory / match[1] / match[2], FILES[match[2]]
             try:
                 data = path.read_bytes()
+                if self.path == "/sync":
+                    revision = json.loads(data)
+                    revision["current"] = revision["source"] == hot.source_key(
+                        hot.fingerprint(build.PROJECT)
+                    )
+                    data = json.dumps(revision).encode()
             except FileNotFoundError:
                 self.send_error(404)
                 return
@@ -77,10 +83,17 @@ def run(port):
         with ThreadingHTTPServer(("127.0.0.1", port), handler(directory)) as server:
             version = 0
 
-            def report(message, state="compiling"):
+            def report(message, state="compiling", inputs=None):
                 hot.atomic(
                     directory / "latest",
-                    json.dumps({"version": version, "message": message, "build": state}),
+                    json.dumps(
+                        {
+                            "version": version,
+                            "message": message,
+                            "build": state,
+                            "source": hot.source_key(inputs) if inputs is not None else None,
+                        }
+                    ),
                 )
 
             report("Compiling the first frame…")
@@ -110,10 +123,14 @@ def run(port):
                             shutil.copy2(root / "app" / name, stage / name)
                     except (subprocess.CalledProcessError, ValueError, OSError) as error:
                         hot.emit("build_failed", version=version, reason=str(error))
-                        report("Build failed. See the compiler output in your terminal.", "failed")
+                        report(
+                            "Build failed. See the compiler output in your terminal.",
+                            "failed",
+                            stamp,
+                        )
                         continue
                     version += 1
-                    report("", "published")
+                    report("", "published", stamp)
                     hot.emit(
                         "published",
                         version=version,

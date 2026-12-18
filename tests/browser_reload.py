@@ -39,7 +39,8 @@ def check(work):
             header = project / "app.hpp"
             old = header.read_text(encoding="utf-8")
             header.write_text(old.replace("Oathkeeper", "Riftkeeper"), encoding="utf-8")
-            page.wait_for_function("rift.status().active === 2")
+            outcome = page.evaluate("rift.sync()")
+            assert outcome["ok"] and outcome["active"] == 2, outcome
             assert page.evaluate("""() => {
                 const v = rift.inspect();
                 return v.ui.controls.some(c => c.id === 'gear.ring' && c.label === 'Riftkeeper')
@@ -48,7 +49,8 @@ def check(work):
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_function("rift.inspect()?.ui.bounds_px[2] === 390")
             header.write_text(old.replace("state_schema = 2", "state_schema = 3"), encoding="utf-8")
-            page.wait_for_function("rift.status().attempted === 3 && rift.status().error !== ''")
+            outcome = page.evaluate("rift.sync()")
+            assert not outcome["ok"] and outcome["attempted"] == 3 and outcome["error"], outcome
             assert page.evaluate("rift.status().active === 2 && rift.inspect().hero === 71")
             page.keyboard.press("Escape")
             page.wait_for_function("rift.inspect()?.page === 'field'")
@@ -61,7 +63,8 @@ def check(work):
             page.wait_for_function("rift.inspect().foe === 116")
             # Compilation errors never publish. The active instance stays usable.
             header.write_text(old + "\n#error deliberate_web_reload_test\n", encoding="utf-8")
-            page.wait_for_function("rift.status().build === 'failed'")
+            outcome = page.evaluate("rift.sync()")
+            assert not outcome["ok"] and outcome["build"] == "failed", outcome
             assert page.evaluate("rift.status().active === 4 && rift.inspect().foe === 116")
             page.keyboard.press("b")
             page.wait_for_function("rift.inspect().page === 'pack'")

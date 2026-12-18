@@ -53,6 +53,7 @@ def args():
         "action",
         choices=(
             "sessions",
+            "sync",
             "inspect",
             "tap",
             "down",

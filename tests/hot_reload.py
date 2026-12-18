@@ -27,6 +27,15 @@ def verify(folder, target):
 
     def wait(event, timeout=30):
         nonlocal first
+        if first:
+            # Query immediately after saving. No guessed compile delay or
+            # dependence on the terminal's JSON stream is needed by a client.
+            result = subprocess.run(
+                [*RIFT, "live", "sync", *args], capture_output=True, timeout=90, check=False
+            )
+            assert result.returncode == (0 if event == "reloaded" else 1), result
+            settled = json.loads(result.stdout)
+            assert settled["event"] == event and settled["pid"] == first, settled
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and process.poll() is None:
             lines = log.read_text(encoding="utf-8").splitlines()
@@ -36,6 +45,9 @@ def verify(folder, target):
                 assert item["event"] == event, item
                 if first is None:
                     first = item["pid"]
+                else:
+                    assert settled["active"] == item["active"]
+                    assert settled["reason"] == item["reason"]
                 assert item.get("pid", first) == first
                 return item
             time.sleep(0.05)

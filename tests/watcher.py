@@ -112,11 +112,19 @@ def retries(tmp, recover):
         stamp = hot.fingerprint(project)
         assert hot.prepare(host, session, 1, stamp)
         hot.watch(host, session, 42, stamp)
+        result = hot.sync(session, timeout=3)
+        assert result["ok"] == recover
+        assert result["event"] == events[-1]
+        assert result["active"] == (4 if recover else 1)
+        # A later edit cannot be confused with the previous successful frame.
+        (project / "assets/icon.png").write_bytes(b"newer edit")
+        stale = hot.sync(session, timeout=3)
+        assert not stale["ok"] and stale["event"] == "timeout"
     if recover:
         assert events == ["started", "transfer_failed", "transfer_failed", "reloaded"]
         assert files.read("current") == b"4"
         assert files.read("rev-4/assets/icon.png") == b"edit"
-        assert list(session.iterdir()) == [session / "rev-4"]
+        assert list(session.glob("rev-*")) == [session / "rev-4"]
         assert list(remote.glob("rev-*")) == [remote / "rev-4"]
     else:
         assert events == ["started", "transfer_failed", "transfer_failed", "transfer_failed"]

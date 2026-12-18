@@ -17,13 +17,39 @@
 <script>
   const status = document.querySelector('#message');
   let active = null, attempted = 0, activeVersion = 0, error = '';
-  let build = 'connecting';
+  let build = 'connecting', settled = 0;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const state = frame => frame?.contentWindow?.rift?.inspect?.();
   window.rift = Object.freeze({
     inspect: () => state(active),
+    sync,
     status: () => ({active: activeVersion, attempted, error, build})
   });
+  // Wait for both the current sources and this document's actual handoff.
+  // Another tab may accept the same build with a different game state.
+  async function sync() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60000);
+    try {
+      while (!controller.signal.aborted) {
+        const response = await fetch('/sync', {cache:'no-store', signal:controller.signal});
+        if (!response.ok) throw Error('The development server is unavailable.');
+        const revision = await response.json();
+        if (revision.current && revision.build === 'failed') {
+          return {ok:false, active:activeVersion, attempted, build:'failed', error:revision.message};
+        }
+        if (revision.current && revision.version === settled && settled === attempted) {
+          return {ok:settled === activeVersion, active:activeVersion, attempted, build:'published', error};
+        }
+        await pause(100);
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) return {...rift.status(), ok:false, error:failure.message};
+    } finally {
+      clearTimeout(timer);
+    }
+    return {...rift.status(), ok:false, error:'Timed out waiting for the current inputs.'};
+  }
   function show(text) {
     status.hidden = !text;
     status.textContent = text;
@@ -73,6 +99,7 @@
       if (revision.version > attempted) {
         attempted = revision.version;
         await replace(attempted);
+        settled = attempted;
       }
       show(revision.message || error);
     } catch {

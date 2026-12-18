@@ -43,6 +43,11 @@ adb devices
   runs a separate [software preview with manual time](agents.md#hold-an-exact-animation-frame)
   without a display server. For one-shot model inspection use `./rift inspect`.
 
+Run `./rift live sync --target desktop` after an edit to wait for the
+corresponding revision to be presented or rejected. Use `await rift.sync()`
+inside a browser preview. Both return an `ok` flag.
+[Use this in an agent check](agents.md#wait-for-a-save).
+
 ## What a save does
 
 1. Watch project C++ sources and headers, plus the contents of `assets/`.

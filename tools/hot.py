@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -62,6 +63,28 @@ def fingerprint(folder: Path):
                 (str(relative), info.st_size, info.st_mtime_ns, info.st_ino)
             )
     return tuple(sources), tuple(assets)
+
+
+def source_key(stamp):
+    # Only compare the watcher's own identity and mtime metadata. This is
+    # a correlation key, not the content digest of a distributable package.
+    return hashlib.sha256(json.dumps(stamp).encode("ascii")).hexdigest()
+
+
+def sync(session, timeout=60):
+    """Wait for a terminal result matching the current inputs without blocking play."""
+    deadline = time.monotonic() + timeout
+    reader = LocalFiles(session)
+    while time.monotonic() < deadline:
+        if not session.is_dir():
+            return {"ok": False, "event": "stopped", "reason": "session closed"}
+        data = reader.read("result.json")
+        if data:
+            result = json.loads(data)
+            if result["source"] == source_key(fingerprint(build.PROJECT)):
+                return result
+        time.sleep(0.075)
+    return {"ok": False, "event": "timeout", "reason": "no result for the current inputs"}
 
 
 class LocalFiles:
@@ -184,6 +207,17 @@ def emit(event, **detail):
     print(json.dumps({"event": event, **detail}), flush=True)
 
 
+def settle(session, stamp, event, **detail):
+    result = {
+        "ok": event in ("started", "reloaded"),
+        "source": source_key(stamp),
+        "event": event,
+        **detail,
+    }
+    atomic(session / "result.json", json.dumps(result))
+    emit(event, **detail)
+
+
 def watch(host, session, pid, original):
     last = original
     compiled = original[0]
@@ -194,7 +228,8 @@ def watch(host, session, pid, original):
     previous = 0
     changed_at = time.monotonic()
     dirty = False
-    timings = {1: changed_at}
+    submitted = original
+    started_at = changed_at
     while host.running() and not (session / "quit").exists():
         time.sleep(0.075)
         status = host.files.read("status.json") if previous != attempted else None
@@ -203,7 +238,6 @@ def watch(host, session, pid, original):
             if state["attempt"] == attempted:
                 previous = state["attempt"]
                 current = state["active"]
-                start = timings.pop(previous, time.monotonic())
                 result = (
                     "started"
                     if previous == 1
@@ -211,13 +245,15 @@ def watch(host, session, pid, original):
                     if previous == current
                     else "rejected"
                 )
-                emit(
+                settle(
+                    session,
+                    submitted,
                     result,
                     pid=pid,
                     active=current,
                     attempt=previous,
                     reason=state["reason"],
-                    elapsed_ms=round((time.monotonic() - start) * 1000),
+                    elapsed_ms=round((time.monotonic() - started_at) * 1000),
                 )
                 # Unload acknowledgement comes before cleanup. Never remove a
                 # library still in use, or one the host has yet to examine.
@@ -242,7 +278,7 @@ def watch(host, session, pid, original):
             try:
                 host.compile()
             except (subprocess.SubprocessError, OSError) as error:
-                emit("build_failed", active=current, reason=str(error))
+                settle(session, stamp, "build_failed", active=current, reason=str(error))
                 continue
             compiled = stamp[0]
         try:
@@ -256,11 +292,24 @@ def watch(host, session, pid, original):
             retries += 1
             dirty = retries <= 2
             changed_at = time.monotonic() + retries * 0.25
-            emit("transfer_failed", active=current, retry=dirty, reason=str(error))
+            if dirty:
+                emit("transfer_failed", active=current, retry=True, reason=str(error))
+            else:
+                settle(
+                    session,
+                    stamp,
+                    "transfer_failed",
+                    active=current,
+                    retry=False,
+                    reason=str(error),
+                )
             continue
         attempted = candidate
         candidate += 1
-        timings[attempted] = changed_at
+        # The files can change while the host is validating this revision.
+        # Correlate its acknowledgement with the sent stamp, never the latest one.
+        submitted = stamp
+        started_at = changed_at
     if not previous:
         raise ValueError("the development host stopped before its first frame")
 
@@ -356,6 +405,10 @@ def request(op, value=None, target=None, rows=None):
     if not re.fullmatch(r"run-[a-z0-9_]+", header["directory"]):
         raise ValueError("invalid session directory")
     folder = root / header["directory"]
+    if op == "sync":
+        if value:
+            raise ValueError("sync takes no argument")
+        return {**sync(folder), "pid": header["pid"], "target": header["target"]}
     arg = ""
     if op in ("wait", "size"):
         if header["target"] != "headless":

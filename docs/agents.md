@@ -82,7 +82,7 @@ reload cancels any active gesture. The next press starts on the new frame.
 
 Use `--target desktop`, `--target headless`, `--target ios-sim` or `--target android` when several
 sessions are active. With `--project DIR` pass the same directory to both
-commands. A reply contains `ok`, `pid`, `target`, `attempt`, `active` and
+commands. A game reply contains `ok`, `pid`, `target`, `attempt`, `active` and
 `state`. A rejected action returns JSON and exit code 1. The native bridge
 uses a single outstanding request, atomic file exchange and a per-request
 nonce. On timeout inspect the game before retrying a state-changing action.
@@ -92,6 +92,29 @@ In a browser read `window.rift.inspect()`. In a web preview also check
 [web_smoke.py](../tools/web_smoke.py) shows how to drive a browser by ID.
 The exported web snapshot is readable by the page. Avoid exposing sensitive
 application fields in custom game snapshots.
+
+## Wait for a save
+
+For a running preview, wait for the current sources to reach the game
+before checking a screen. This also works with a manually paused clock.
+
+```sh
+./rift live sync --target headless &&
+  ./rift live capture out/edited.png --target headless
+```
+
+The watcher ties each result to the exact file metadata it sent. A newer
+save supersedes a pending result. Native `sync` waits up to 60 seconds and
+returns JSON with the target, PID, event and `ok`. Success requires the
+host to acknowledge presentation. A failed compile, rejected handoff,
+exhausted transfer retries, closed session or timeout returns exit code 1.
+If the session isn't running, start it first. A timeout leaves the watcher
+running. `sync` neither advances the clock nor blocks other game commands.
+
+In a web preview use `const result = await window.rift.sync()` and check
+`result.ok` before calling `window.rift.inspect()`. A successful build can be
+accepted by one tab and rejected by another because their game states differ.
+The browser reports the outcome for this document.
 
 ## Record a timed replay
 
@@ -128,8 +151,9 @@ can run alongside an interactive game. From another terminal run
 ./rift live key 2 --target headless
 ./rift live wait 250 --target headless
 ./rift live capture out/ember.png --target headless
-# Edit and save game code. Wait for the reloaded event.
-./rift live capture out/ember-edited.png --target headless
+# Edit and save game code.
+./rift live sync --target headless &&
+  ./rift live capture out/ember-edited.png --target headless
 ./rift live quit --target headless
 ```
 

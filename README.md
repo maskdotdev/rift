@@ -58,10 +58,14 @@ for toolchains and the [reload guide](docs/hot-reload.md) for the state contract
 
 ```sh
 ./rift live sessions
+./rift live sync --target desktop
 ./rift live inspect --target desktop
 ./rift live tap pack.open --target desktop
 ./rift live capture out/pack.png --target desktop
 ```
+
+After editing, run `./rift live sync` or use `await rift.sync()` in the web
+preview. Both wait for the current edit and report whether it took effect.
 
 The native shells keep their windows. The browser keeps its top-level
 document. A failed compile, bad texture, incompatible state or rejected

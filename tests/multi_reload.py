@@ -51,7 +51,8 @@ def check(work, args):
     def live(target, *command):
         return json.loads(
             subprocess.check_output(
-                [*RIFT, "live", *command, "--target", target, *options], timeout=15
+                [*RIFT, "live", *command, "--target", target, *options],
+                timeout=75 if command[0] == "sync" else 15,
             )
         )
 
@@ -107,6 +108,8 @@ def check(work, args):
             header.write_text(header.read_text().replace("Oathkeeper", "Riftkeeper"))
             times = {}
             for target, pid in pids.items():
+                outcome = live(target, "sync")
+                assert outcome["ok"] and outcome["active"] == 2 and outcome["pid"] == pid
                 event = wait(target, "reloaded", 90)
                 assert event["pid"] == pid and event["active"] == 2
                 times[target] = event["elapsed_ms"]
@@ -117,7 +120,8 @@ def check(work, args):
                     assert result["state"]["remaining"] == 625
                 if args.evidence:
                     live(target, "capture", str(args.evidence / (target + ".png")))
-            page.wait_for_function("rift.status().active === 2", timeout=90000)
+            outcome = page.evaluate("rift.sync()")
+            assert outcome["ok"] and outcome["active"] == 2, outcome
             assert page.evaluate("window.sentinel")
             assert_changed(page.evaluate("rift.inspect()"), states["web"])
             if args.evidence:
