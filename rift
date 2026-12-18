@@ -84,6 +84,11 @@ def args():
     bench.add_argument("--samples", type=int, default=5000)
     bench.add_argument("--budget-us", type=int, default=0, help="fail if any CPU p99 exceeds this")
     bench.add_argument("--renderer", action="store_true", help="offscreen GPU timings, 500 samples")
+    record = project_command("record", "render a timed trace to a local MP4 with FFmpeg")
+    record.add_argument("trace", help="trace path or - for stdin")
+    record.add_argument("output", type=Path)
+    record.add_argument("--size", default="1280x720", help="fixed, even pixel dimensions")
+    record.add_argument("--fps", default=30, type=int, help="1 to 60 frames per second")
     for name in ("inspect", "replay", "capture"):
         cmd = project_command(
             name,
@@ -195,6 +200,11 @@ def main():
         build.run(
             [build.example(root, "rift_bench"), option.samples, option.budget_us], output=True
         )
+        return
+    if command == "record":
+        from tools import record
+
+        print(json.dumps(record.movie(option.trace, option.output, option.size, option.fps)))
         return
     if command in ("inspect", "replay", "capture"):
         gpu = command == "capture"

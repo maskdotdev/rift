@@ -93,6 +93,30 @@ In a browser read `window.rift.inspect()`. In a web preview also check
 The exported web snapshot is readable by the page. Avoid exposing sensitive
 application fields in custom game snapshots.
 
+## Record a timed replay
+
+Use FFmpeg with libx264 to encode a silent H.264 MP4. No display is required.
+The output JSON includes the final state, logical duration in milliseconds,
+frame count, frame rate, dimensions and file path.
+
+```sh
+./rift record examples/ruins/traces/encounter.rift out/encounter.mp4 --fps 60
+printf 'key 2\nwait 1000\nexpect foe 138\n' |
+  ./rift record - out/ember.mp4 --size 390x844
+```
+
+Actions happen at the current instant. Use `wait` to leave a result visible.
+The recorder divides waits at global frame times, up to 120 seconds total.
+Multiple short waits do not accumulate frame-rounding error. The encoded
+duration rounds up to the next whole frame. The project receives smaller
+`advance` steps than a single model replay. Use elapsed-time-based effects
+or a fixed simulation step to keep both paths consistent.
+
+Choose a fixed even width and height with `--size` and a rate of 1–60 fps.
+Changing the viewport within the trace, a failed assertion or a failed
+encoder stops publication and preserves the existing output file. The
+software-rendered clip is a visual check and gives no device frame-rate data.
+
 ## Hold an exact animation frame
 
 Start `./rift dev --headless`. This live host uses SDL's dummy video driver

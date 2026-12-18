@@ -40,6 +40,10 @@ The headless test stops a combat effect at 250 ms, compares its semantic
 state and PNG bytes with an independent replay and checks that only an
 explicit clock step advances the image.
 
+Run `python3 tests/record.py` with FFmpeg, libx264 and ffprobe available to
+exercise the offline recorder. It checks frame count and animation and
+forces invalid traces to verify that the last good MP4 survives.
+
 The web checks require Emscripten and Chromium via Python Playwright. The
 four-preview test also requires both named local mobile runtimes. The tests
 install separate development apps. Run them with no other watcher targeting

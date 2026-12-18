@@ -82,6 +82,12 @@ printf 'tap pack.open\ntap gear.ring\ntap pack.use\nexpect equipped gear.ring\n'
 ./rift soak --seed 104729 --steps 1000000
 ```
 
+With FFmpeg installed, turn a passing trace into a reviewable clip.
+
+```sh
+./rift record examples/ruins/traces/encounter.rift out/encounter.mp4 --fps 60
+```
+
 [Agent commands and trace syntax](docs/agents.md) · [Verification and measurements](docs/verification.md)
 
 ## Ship the same project

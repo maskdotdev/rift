@@ -3,7 +3,7 @@
 #include <rift/agent.hpp>
 #include <rift/client.hpp>
 #ifdef RIFT_WITH_SDL
-#include <rift/textures.hpp>
+#include "raster.hpp"
 #endif
 
 #include <array>
@@ -25,6 +25,40 @@ struct Probe {
     int width = 1280, height = 720;
     Viewport port{};
     size_t line = 0;
+#ifdef RIFT_WITH_SDL
+    std::unique_ptr<tools::Raster> canvas;
+    int fps = 0;
+    uint32_t clock_ms = 0, frames = 0;
+
+    // Sample [start, end) at global frame boundaries. Rounding each wait
+    // independently would accumulate drift over long sequences of short waits.
+    bool film(uint32_t delay) {
+        constexpr uint32_t duration_limit_ms = 120000;
+        if (delay > duration_limit_ms - clock_ms) {
+            std::fputs("recordings are limited to 120 seconds\n", stderr);
+            return false;
+        }
+        const uint32_t end = clock_ms + delay;
+        while (frames * 1000 / uint32_t(fps) < end) {
+            const auto at = frames * 1000 / uint32_t(fps);
+            if (at != clock_ms) {
+                client.advance(at - clock_ms);
+                if (!refresh()) {
+                    return false;
+                }
+            }
+            if (!canvas->stream(app.ui.view(), port.scale)) {
+                std::fprintf(stderr, "record: %s\n", SDL_GetError());
+                return false;
+            }
+            clock_ms = at;
+            ++frames;
+        }
+        client.advance(end - clock_ms);
+        clock_ms = end;
+        return refresh();
+    }
+#endif
     bool refresh() {
         port = viewport(width, height);
         const auto result = app.render(port);
@@ -105,15 +139,29 @@ bool step(Probe& p, Str line) {
         }
         app.intent(result.action.target);
     } else if (op == "size") {
-        if (!commands::size(arg, p.width, p.height)) {
+        int w, h;
+        if (!commands::size(arg, w, h)) {
             return false;
         }
+#ifdef RIFT_WITH_SDL
+        if (p.fps && (p.width != w || p.height != h)) {
+            std::fputs("a recording must keep the same pixel dimensions\n", stderr);
+            return false;
+        }
+#endif
+        p.width = w;
+        p.height = h;
         app.ui.cancel();
     } else if (op == "wait") {
         int elapsed;
         if (!commands::number(arg, elapsed, 0, 60000)) {
             return false;
         }
+#ifdef RIFT_WITH_SDL
+        if (p.fps) {
+            return p.film(uint32_t(elapsed));
+        }
+#endif
         p.client.advance(uint32_t(elapsed));
     } else if (op == "back") {
         if (!arg.empty() || !p.client.shortcut(Shortcut::back)) {
@@ -161,27 +209,10 @@ bool replay(Probe& p, const char* path) {
     }
     return ok;
 }
-#ifdef RIFT_WITH_SDL
-bool capture(Probe& p, const char* path) {
-    std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
-        SDL_CreateSurface(p.width, p.height, SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
-    if (!surface) {
-        return false;
-    }
-    std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
-        SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
-    if (!renderer) {
-        return false;
-    }
-    rift::sdl::Textures textures;
-    auto painter = std::make_unique<rift::sdl::Presenter>();
-    return textures.load(renderer.get(), RIFT_SOURCE_ASSETS, project::pages) &&
-           present(*painter, renderer.get(), textures, p.app.ui.view(), p.port.scale) &&
-           SDL_SavePNG(surface.get(), path);
-}
-#endif
 int usage() {
-    std::fputs("rift_probe [--size 1280x720] [--trace PATH|-] [--capture IMAGE.png]\n", stderr);
+    std::fputs(
+        "rift_probe [--size 1280x720] [--trace PATH|-] [--capture IMAGE.png | --fps N --report PATH]\n",
+        stderr);
     return 2;
 }
 } // namespace
@@ -190,6 +221,9 @@ int main(int argc, char** argv) {
     auto p = std::make_unique<Probe>();
     const char* trace = nullptr;
     const char* output = nullptr;
+#ifdef RIFT_WITH_SDL
+    const char* report = nullptr;
+#endif
     for (int i = 1; i < argc; i += 2) {
         if (i + 1 == argc) {
             return usage();
@@ -203,16 +237,43 @@ int main(int argc, char** argv) {
             trace = argv[i + 1];
         } else if (flag == "--capture") {
             output = argv[i + 1];
+#ifdef RIFT_WITH_SDL
+        } else if (flag == "--report") {
+            report = argv[i + 1];
+        } else if (flag == "--fps") {
+            if (!commands::number(argv[i + 1], p->fps, 1, 60)) {
+                return usage();
+            }
+#endif
         } else {
             return usage();
         }
     }
+#ifdef RIFT_WITH_SDL
+    if (p->fps || report) {
+        if (!report || !p->fps || output || !trace) {
+            return usage();
+        }
+#ifdef _WIN32
+        if (_setmode(_fileno(stdout), _O_BINARY) < 0) {
+            return 1;
+        }
+#endif
+        p->canvas = std::make_unique<tools::Raster>();
+        if (!p->canvas->open(p->width, p->height, project::pages)) {
+            std::fprintf(stderr, "record: %s\n", SDL_GetError());
+            return 1;
+        }
+    }
+#endif
     if (!p->refresh() || (trace && !replay(*p, trace))) {
         return 1;
     }
     if (output) {
 #ifdef RIFT_WITH_SDL
-        if (!capture(*p, output)) {
+        auto canvas = std::make_unique<tools::Raster>();
+        if (!canvas->open(p->width, p->height, project::pages) ||
+            !canvas->save(p->app.ui.view(), p->port.scale, output)) {
             std::fprintf(stderr, "capture: %s\n", SDL_GetError());
             return 1;
         }
@@ -226,5 +287,21 @@ int main(int argc, char** argv) {
     if (!value) {
         return 1;
     }
+#ifdef RIFT_WITH_SDL
+    if (report) {
+        if (!p->frames || std::fflush(stdout) != 0) {
+            std::fputs("recording requires a positive wait and a working encoder\n", stderr);
+            return 1;
+        }
+        FILE* file = std::fopen(report, "wbx");
+        if (!file) {
+            std::perror(report);
+            return 1;
+        }
+        const int written = std::fprintf(file, "{\"frames\":%u,\"elapsed_ms\":%u,\"state\":%s}\n",
+                                         p->frames, p->clock_ms, value);
+        return std::fclose(file) == 0 && written > 0 ? 0 : 1;
+    }
+#endif
     std::puts(value);
 }

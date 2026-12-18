@@ -1,0 +1,32 @@
+# One complete encounter. Every pause advances injected game time.
+wait 900
+key menu
+expect focus gear.ring
+wait 900
+tap pack.use
+expect equipped gear.ring
+wait 775
+key back
+wait 340
+key 4
+wait 940
+key 2
+expect hero 86
+wait 1050
+key 3
+wait 940
+key 1
+wait 870
+key 5
+expect hero 96
+wait 900
+key 2
+wait 1040
+key 1
+wait 900
+tap enemy
+expect foe 0
+wait 800
+tap chest
+expect page reward
+wait 1700
