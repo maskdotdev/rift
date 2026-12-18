@@ -118,7 +118,7 @@ def verify(folder, target):
         assert ring_label() == "Riftkeeper"
 
         header.write_text(
-            original.replace("state_schema = 1", "state_schema = 2"), encoding="utf-8"
+            original.replace("state_schema = 2", "state_schema = 3"), encoding="utf-8"
         )
         assert wait("rejected")["reason"] == "state"
         assert ring_label() == "Riftkeeper"
@@ -154,6 +154,29 @@ def verify(folder, target):
         wait("reloaded")
         assert request("tap", "pack.close")["page"] == "field"
         assert request("tap", "act.strike")["foe"] == 113
+        if target == ["--headless"]:
+            # An explicit migration may accept the same transition previously
+            # refused by the game. Test it in the middle of an animation.
+            assert request("wait", "100")["remaining"] == 650
+            # Hover belongs to the physical layout. Compare frames with no
+            # pointer in either one, as the new module starts without one.
+            assert request("key", "cancel")["ui"]["hover"] == ""
+            request("capture", str(folder / "strike.png"))
+            header.write_text(
+                original.replace("state_schema = 2", "state_schema = 3"), encoding="utf-8"
+            )
+            assert wait("rejected")["reason"] == "state"
+            source = project / "state.cpp"
+            source.write_text(
+                source.read_text().replace(
+                    "return schema == 1 &&",
+                    "if (schema == 2) { return restore(in); }\n    return schema == 1 &&",
+                )
+            )
+            wait("reloaded")
+            after = request("capture", str(folder / "migrated.png"))
+            assert after["remaining"] == 650 and after["foe"] == 113
+            assert (folder / "strike.png").read_bytes() == (folder / "migrated.png").read_bytes()
         request("quit")
         assert process.wait(timeout=10) == 0
         if target == ["--hidden"]:

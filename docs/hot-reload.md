@@ -94,13 +94,25 @@ bool restore(rift::reload::Reader& in) {
 
 The packet holds up to 4,096 unsigned 32-bit words. Each read can specify an
 inclusive maximum. Truncation, overflows, unread words or mismatched schemas
-reject the candidate. Validate relationships too, such as the membership of a
+reject the candidate unless an explicit migration handles an earlier schema.
+Validate relationships too, such as the membership of a
 selected item in a filter. Store durable IDs when an index can change meaning.
 Never transfer pointers, vtables, open files, GPU resources or raw object bytes.
 Application-owned data that isn't saved starts from its default on reload.
 
-Increment the schema and deliberately restart when incompatible state changes
-are intended. This short-lived handoff has no durable save-file guarantee.
+### Evolve state while playing
+
+Increment the schema when the word layout or its meaning changes. Optionally
+provide `bool migrate(uint32_t old_schema, rift::reload::Reader& in)` to read
+a specific older packet. The host calls `restore` only for an exact match.
+It rejects schema zero and newer packets. Older versions without a migration
+leave the current game running. A migration must validate and consume the
+entire packet. Decode into a fresh model before assigning it.
+
+The [combat example](../examples/ruins/state.cpp) added a skill ID in schema
+two. It accepts schema one by restoring all game state and ending the effect
+whose skill was unknown. An incompatible change with no conversion requires
+a deliberate restart. This short-lived handoff has no durable save-file guarantee.
 
 ## Boundaries
 

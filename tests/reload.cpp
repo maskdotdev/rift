@@ -39,6 +39,17 @@ int main() {
     reload::State roundtrip{};
     CHECK(reload::save(*next, roundtrip));
     CHECK(state == roundtrip);
+    // Schema one predates the skill field. Preserve the game, discard only
+    // the effect that the new renderer could not identify.
+    auto v1 = state;
+    v1.schema = 1;
+    --v1.count;
+    CHECK(reload::restore(*next, v1));
+    CHECK(next->model.effect_ms == 0 && next->model.hero == model.hero);
+    CHECK(next->model.equipped == model.equipped && next->model.counts == model.counts);
+    --v1.count;
+    CHECK(!reload::restore(*next, v1));
+    CHECK(next->model.hero == model.hero && next->model.counts == model.counts);
     // Returning from a restored modal should focus the button that opened it.
     CHECK(next->back());
     CHECK(next->render(port) == Error::ok);
@@ -51,6 +62,8 @@ int main() {
     auto damaged = state;
     ++damaged.schema;
     CHECK(!reload::restore(*next, damaged));
+    damaged.schema = 0;
+    CHECK(!reload::restore(*next, damaged));
     damaged = state;
     damaged.count++;
     CHECK(!reload::restore(*next, damaged));
@@ -61,6 +74,12 @@ int main() {
         damaged.words[i] = UINT32_MAX;
         CHECK(!reload::restore(*next, damaged));
     }
+    // Unknown older versions must not reach an exact-only decoder.
+    struct Exact {
+        enum : uint32_t { state_schema = 2 };
+        bool restore(reload::Reader&) { std::abort(); }
+    } exact;
+    CHECK(!reload::restore(exact, v1));
     reload::Writer full(state);
     for (size_t i = 0; i < state.words.size(); ++i) {
         full.write(4);

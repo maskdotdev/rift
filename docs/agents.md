@@ -20,7 +20,7 @@ clips as the host. GPU screenshots are a separate check.
 
 The default app snapshot is the UI document. The Amber Gate puts that
 document in `ui` beside game fields such as `page`, `hero`, `foe`, `energy`,
-`equipped` and `turns`. The UI schema includes the revision, error, scale,
+`equipped`, `turns`, `effect` and `remaining` (effect time in milliseconds). The UI schema includes the revision, error, scale,
 bounds, focus, capture, hover, navigation mode, counts and controls.
 
 Each control has an ID, label, role, enabled and selected flags and a
@@ -48,7 +48,7 @@ step reports the line and current focus to stderr and exits nonzero.
 | `wait MS` | Advance model time by 0–60,000 ms without sleeping. |
 | `size WIDTHxHEIGHT` | Change drawable size. Each side is 240–4,096 px with aspect ratio at most 4:1 in either direction. |
 | `expect visible ID`, `absent`, `enabled`, `disabled`, `actionable`, `selected`, `focus` | Assert UI state. Visible means present in the clipped control list. |
-| `expect page pack`, `expect equipped gear.ring`, `expect hero 71` | Game-specific assertions. The example also exposes `foe`, `turns` and `energy`. |
+| `expect page pack`, `expect equipped gear.ring`, `expect hero 71` | Game-specific assertions. The example also exposes `foe`, `turns`, `energy`, `count`, `effect` and `remaining`. |
 
 ## Control a running game
 

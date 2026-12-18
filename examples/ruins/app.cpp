@@ -94,7 +94,8 @@ void use_skill(Model& m, size_t index) {
     if (!m.active_slot(index)) {
         return;
     }
-    m.effect_ms = 750;
+    m.effect_ms = effect_duration;
+    m.last_skill = Skill(index);
     m.last_damage = m.last_return = 0;
     if (index == 3) {
         m.ward = true;
@@ -237,6 +238,9 @@ bool App::expect(std::string_view property, std::string_view value) const {
     if (property == "equipped") {
         return value == items[model.equipped].key;
     }
+    if (property == "effect") {
+        return value == model.effect();
+    }
     if (value.empty()) {
         return false;
     }
@@ -244,6 +248,9 @@ bool App::expect(std::string_view property, std::string_view value) const {
     const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), n);
     if (error != std::errc{} || end != value.data() + value.size()) {
         return false;
+    }
+    if (property == "remaining") {
+        return n == int(model.effect_ms);
     }
     if (property == "hero") {
         return n == model.hero;

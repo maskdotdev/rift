@@ -14,9 +14,10 @@ struct Snapshot {
             std::snprintf(bytes.data(), 512,
                           "{\"schema\":1,\"page\":\"%s\",\"hero\":%d,\"foe\":%d,\"turns\":%d,"
                           "\"energy\":%d,\"ward\":%s,\"equipped\":\"%s\",\"selected\":\"%s\","
-                          "\"count\":%u,\"ui\":",
+                          "\"count\":%u,\"effect\":\"%s\",\"remaining\":%u,\"ui\":",
                           page_name(m.page), m.hero, m.foe, m.turns, m.focus, m.ward ? "true" : "false",
-                          items[m.equipped].key, items[m.selected].key, unsigned(m.counts[m.selected]));
+                          items[m.equipped].key, items[m.selected].key, unsigned(m.counts[m.selected]),
+                          m.effect(), m.effect_ms);
         if (prefix < 0 || prefix >= 510) {
             return nullptr;
         }

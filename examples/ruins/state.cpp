@@ -19,8 +19,10 @@ void App::save(rift::reload::Writer& out) const {
     out.write(uint32_t(m.last_return));
     out.write(m.effect_ms);
     out.write(uint32_t(m.notification));
+    out.write(uint32_t(m.last_skill));
 }
-bool App::restore(rift::reload::Reader& in) {
+namespace {
+bool decode(Model& model, rift::reload::Reader& in, bool has_skill) {
     Model m;
     m.page = Page(in.read(uint32_t(Page::defeat)));
     m.filter = Group(in.read(uint32_t(Group::supplies)));
@@ -36,8 +38,14 @@ bool App::restore(rift::reload::Reader& in) {
     m.ward = in.read(1) != 0;
     m.last_damage = int(in.read(180));
     m.last_return = int(in.read(100));
-    m.effect_ms = in.read(750);
+    m.effect_ms = in.read(effect_duration);
     m.notification = Notice(in.read(uint32_t(Notice::slowed)));
+    if (has_skill) {
+        m.last_skill = Skill(in.read(uint32_t(Skill::tonic)));
+    } else {
+        // The old packet has damage but cannot identify the originating skill.
+        m.effect_ms = 0;
+    }
     if (!in.done() || items[m.equipped].group != Group::gear || !m.counts[m.equipped] ||
         (m.filter != Group::all && items[m.selected].group != m.filter) ||
         (m.page == Page::defeat) != (m.hero == 0) || (m.page == Page::reward && m.foe != 0)) {
@@ -45,5 +53,13 @@ bool App::restore(rift::reload::Reader& in) {
     }
     model = m;
     return true;
+}
+} // namespace
+
+bool App::restore(rift::reload::Reader& in) {
+    return decode(model, in, true);
+}
+bool App::migrate(uint32_t schema, rift::reload::Reader& in) {
+    return schema == 1 && decode(model, in, false);
 }
 } // namespace ruins

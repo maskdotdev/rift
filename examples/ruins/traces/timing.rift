@@ -1,0 +1,25 @@
+# A fixed timeline is reproducible even in the middle of a combat effect.
+key 2
+expect effect act.ember
+expect remaining 750
+wait 250
+expect remaining 500
+key menu
+expect page pack
+wait 400
+key back
+expect remaining 100
+expect effect act.ember
+wait 100
+expect effect none
+expect remaining 0
+key 4
+expect effect act.ward
+key 3
+expect effect act.frost
+expect hero 71
+wait 60000
+expect remaining 0
+key 5
+expect effect act.heal
+expect hero 100

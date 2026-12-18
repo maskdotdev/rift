@@ -60,10 +60,17 @@ template <class App> [[nodiscard]] bool save(const App& app, State& state) {
     return writer.ok();
 }
 template <class App> [[nodiscard]] bool restore(App& candidate, const State& state) {
-    if (state.count > state.words.size() || state.schema != App::state_schema) {
+    if (state.count > state.words.size() || !state.schema || state.schema > App::state_schema) {
         return false;
     }
     Reader reader(state);
-    return candidate.restore(reader) && reader.done();
+    if (state.schema == App::state_schema) {
+        return candidate.restore(reader) && reader.done();
+    }
+    // Only the game knows which older layouts can be decoded safely.
+    if constexpr (requires { candidate.migrate(state.schema, reader); }) {
+        return candidate.migrate(state.schema, reader) && reader.done();
+    }
+    return false;
 }
 } // namespace rift::reload

@@ -47,7 +47,7 @@ def check(work):
             }""")
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_function("rift.inspect()?.ui.bounds_px[2] === 390")
-            header.write_text(old.replace("state_schema = 1", "state_schema = 2"), encoding="utf-8")
+            header.write_text(old.replace("state_schema = 2", "state_schema = 3"), encoding="utf-8")
             page.wait_for_function("rift.status().attempted === 3 && rift.status().error !== ''")
             assert page.evaluate("rift.status().active === 2 && rift.inspect().hero === 71")
             page.keyboard.press("Escape")

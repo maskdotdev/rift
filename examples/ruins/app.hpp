@@ -35,6 +35,10 @@ inline constexpr const char* slot_keys[]{"act.strike", "act.ember", "act.frost",
 inline constexpr const char* slot_labels[]{"Strike", "Ember", "Frost", "Ward", "Tonic"};
 inline constexpr const char* tab_keys[]{"tab.all", "tab.gear", "tab.supplies"};
 
+enum class Skill : uint8_t { strike, ember, frost, ward, tonic };
+static_assert(size_t(Skill::tonic) + 1 == std::size(slot_keys));
+inline constexpr uint32_t effect_duration = 750;
+
 enum class Notice : uint8_t { none, ward, healed, opened, blocked, slowed };
 inline constexpr const char* notices[]{"",        "Ward raised", "Health restored", "The gate opens",
                                        "Blocked", "Slowed"};
@@ -48,6 +52,8 @@ struct Model {
     bool ward = false;
     int last_damage = 0, last_return = 0;
     uint32_t effect_ms = 0;
+    Skill last_skill = Skill::strike;
+    const char* effect() const { return effect_ms ? slot_keys[size_t(last_skill)] : "none"; }
     Notice notification = Notice::none;
     bool active_slot(size_t index) const;
     bool usable() const;
@@ -62,9 +68,10 @@ class App final {
     rift::Ui ui;
     rift::Scene scene;
     Model model;
-    static constexpr uint32_t state_schema = 1;
+    static constexpr uint32_t state_schema = 2;
     void save(rift::reload::Writer& writer) const;
     bool restore(rift::reload::Reader& reader);
+    bool migrate(uint32_t schema, rift::reload::Reader& reader);
     [[nodiscard]] rift::Error render(rift::Viewport view);
     // Keyboard shortcuts resolve through the same visible controls as the pad.
     bool shortcut(std::string_view key);
