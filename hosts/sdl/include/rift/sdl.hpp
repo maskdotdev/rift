@@ -1,6 +1,7 @@
 #pragma once
 #include <SDL3/SDL.h>
-#include <rift/ui.hpp>
+#include <rift/client.hpp>
+#include <rift/input.hpp>
 
 namespace rift::sdl {
 
@@ -23,6 +24,9 @@ class Presenter final {
     std::array<int, chunk * 6> indices_{};
     Stats stats_{};
 };
+
+[[nodiscard]] bool sample(SDL_Gamepad* pad, Stick& stick, uint64_t now_ms, Event& out);
+[[nodiscard]] bool shortcut(const SDL_Event& raw, Shortcut& out);
 
 // Translate device events to logical UI events. Window sizes are in SDL
 // coordinates and can differ from drawable pixels on high DPI displays.

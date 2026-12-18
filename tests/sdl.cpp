@@ -102,6 +102,53 @@ void input() {
     e.type = SDL_EVENT_WINDOW_FOCUS_LOST;
     CHECK(sdl::translate(e, bounds, 400, 800, out) && out.kind == EventKind::cancel);
 }
+void controller() {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    CHECK(SDL_Init(SDL_INIT_GAMEPAD));
+    SDL_VirtualJoystickDesc description;
+    SDL_INIT_INTERFACE(&description);
+    description.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    description.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    description.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    const auto id = SDL_AttachVirtualJoystick(&description);
+    CHECK(id);
+    auto* pad = SDL_OpenGamepad(id);
+    CHECK(pad);
+    auto* joystick = SDL_GetGamepadJoystick(pad);
+    CHECK(joystick);
+    Event event{};
+    Stick stick;
+    CHECK(!sdl::sample(pad, stick, 0, event));
+    CHECK(SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTX, 23000));
+    SDL_UpdateGamepads();
+    CHECK(sdl::sample(pad, stick, 7, event) && event.kind == EventKind::right);
+    CHECK(!sdl::sample(pad, stick, 8, event));
+    CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_NORTH, true));
+    CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_EAST, true));
+    SDL_UpdateGamepads();
+    bool menu = false, accept = false, back = false;
+    SDL_Event raw{};
+    for (int i = 0; i < 256 && SDL_PollEvent(&raw); ++i) {
+        if (raw.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN || raw.gbutton.which != id) {
+            continue;
+        }
+        Shortcut key{};
+        if (sdl::shortcut(raw, key)) {
+            menu |= key == Shortcut::menu;
+            back |= key == Shortcut::back;
+        } else if (sdl::translate(raw, {0, 0, 400, 600}, 400, 600, event)) {
+            accept |= event.kind == EventKind::accept;
+        }
+    }
+    CHECK(menu && accept && back);
+    CHECK(SDL_DetachVirtualJoystick(id));
+    SDL_UpdateGamepads();
+    CHECK(!sdl::sample(pad, stick, 1000, event) && !stick.held());
+    SDL_CloseGamepad(pad);
+    SDL_Quit();
+}
+
 void pixels() {
     auto ui = std::make_unique<Ui>();
     auto renderer = std::make_unique<sdl::Presenter>();
@@ -192,5 +239,6 @@ int main() {
     inbox();
     input();
     pixels();
-    std::puts("SDL input, lifecycle, overflow and software raster checks passed");
+    controller();
+    std::puts("SDL input, virtual controller, lifecycle, overflow and software raster checks passed");
 }

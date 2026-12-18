@@ -1,10 +1,52 @@
-#include <rift/ui.hpp>
+#include <rift/input.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
 namespace rift {
+
+bool Stick::sample(int16_t x, int16_t y, uint64_t now_ms, Event& out) {
+    constexpr int engage = 18000, release = 11000, bias = 3000;
+    constexpr uint64_t delay_ms = 330, interval_ms = 95;
+    const int ax = std::abs(int(x)), ay = std::abs(int(y));
+    if (std::max(ax, ay) <= release) {
+        reset();
+        armed_ = true;
+        return false;
+    }
+    if (!armed_ || now_ms < last_ms_) {
+        reset();
+        return false;
+    }
+    // Favor the held axis near a diagonal to prevent alternating directions.
+    const bool was_side = direction_ == EventKind::left || direction_ == EventKind::right;
+    const bool side = ax + (held() && was_side ? bias : 0) >= ay + (held() && !was_side ? bias : 0);
+    const auto next = side ? (x < 0 ? EventKind::left : EventKind::right)
+                           : (y < 0 ? EventKind::above : EventKind::below);
+    const int magnitude = side ? ax : ay;
+    if (next != direction_) {
+        if (magnitude < engage) {
+            direction_ = EventKind::cancel;
+            return false;
+        }
+        direction_ = next;
+        repeating_ = false;
+    } else {
+        if (magnitude <= release) {
+            direction_ = EventKind::cancel;
+            return false;
+        }
+        if (now_ms - last_ms_ < (repeating_ ? interval_ms : delay_ms)) {
+            return false;
+        }
+        repeating_ = true;
+    }
+    // Skip missed repeats after a long frame. Only emit one move per sample.
+    last_ms_ = now_ms;
+    out = {direction_};
+    return true;
+}
 
 const Control* View::find(std::string_view key) const {
     if (key.empty() || key.size() > name_limit) {

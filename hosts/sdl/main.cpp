@@ -38,6 +38,7 @@ struct Runtime final {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Gamepad* pad = nullptr;
+    Stick stick;
     Viewport port{};
     int w = 0, h = 0;
     uint64_t last_ms = 0;
@@ -131,23 +132,14 @@ bool Runtime::resize() {
 }
 
 bool Runtime::handle(const SDL_Event& e) {
-    const bool key = e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat;
     const bool pad_button = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
     if (pad_button && (!pad || e.gbutton.which != SDL_GetGamepadID(pad))) {
         return false;
     }
-    if ((key && (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK)) ||
-        (pad_button && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
+    Shortcut shortcut{};
+    if (rift::sdl::shortcut(e, shortcut)) {
         dirty = true;
-        return game.shortcut(Shortcut::back);
-    }
-    if ((key && e.key.key == SDLK_B) || (pad_button && e.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
-        dirty = true;
-        return game.shortcut(Shortcut::menu);
-    }
-    if (key && e.key.key >= SDLK_1 && e.key.key <= SDLK_5) {
-        dirty = true;
-        return game.shortcut(Shortcut(unsigned(Shortcut::slot1) + e.key.key - SDLK_1));
+        return game.shortcut(shortcut);
     }
     Event action{};
     if (!rift::sdl::translate(e, port.screen, w, h, action)) {
@@ -173,6 +165,7 @@ bool Runtime::iterate() {
         paused = events.activity == rift::sdl::Events::Activity::background;
     }
     if (events.cancel) {
+        stick.reset();
         game.ui().cancel();
     }
     dirty |= events.redraw || reset_pending;
@@ -199,10 +192,21 @@ bool Runtime::iterate() {
         if (switched) {
             // Events delivered for the previous layout cannot reach the new one.
             events.count = 0;
+            stick.reset();
             game.ui().cancel();
         }
     }
 #endif
+    // Sample axes directly instead of filling the bounded inbox with motion
+    // noise. Button and pointer input takes priority over a held direction.
+    const bool held = stick.held();
+    if (events.count) {
+        stick.reset();
+    }
+    Event direction{};
+    const bool focused = pad && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS);
+    const bool moved = rift::sdl::sample(focused ? pad : nullptr, stick, now, direction);
+    dirty |= moved || held != stick.held();
     if (animating()) {
         game.advance(elapsed);
         dirty = true;
@@ -226,6 +230,9 @@ bool Runtime::iterate() {
         if (!compose()) {
             return false;
         }
+    }
+    if (moved) {
+        (void)game.input(direction);
     }
     for (size_t i = 0; i < events.count; ++i) {
         if (handle(events.input[i]) && i + 1 < events.count && !compose()) {
@@ -275,9 +282,9 @@ bool Runtime::iterate() {
     if (!control.presented(game, port.scale)) {
         return false;
     }
-    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : "20");
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : stick.held() ? "60" : "20");
 #elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SDL_PLATFORM_IOS)
-    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : "waitevent");
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : stick.held() ? "60" : "waitevent");
 #endif
     return true;
 }

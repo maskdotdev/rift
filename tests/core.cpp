@@ -1,3 +1,4 @@
+#include <rift/input.hpp>
 #include <rift/scene.hpp>
 #include <rift/text.hpp>
 
@@ -146,6 +147,37 @@ void painting(Ui& ui) {
     CHECK(v.hit({2, 2}) && !v.hit({15, 15}));
     CHECK(v.find("child")->bounds == v.batches[3].clip);
 }
+void stick_navigation() {
+    Stick stick;
+    Event event{};
+    CHECK(!stick.sample(30000, 0, 1, event)); // Require neutral once after attach.
+    CHECK(!stick.sample(0, 0, 2, event));
+    CHECK(!stick.sample(15000, 0, 3, event));
+    CHECK(stick.sample(20000, 0, 4, event) && event.kind == EventKind::right);
+    CHECK(stick.held());
+    CHECK(!stick.sample(16000, 0, 333, event));
+    CHECK(stick.sample(16000, 0, 334, event) && event.kind == EventKind::right);
+    CHECK(!stick.sample(19000, 20000, 335, event)); // Small diagonal jitter.
+    CHECK(stick.sample(19000, 27000, 336, event) && event.kind == EventKind::below);
+    CHECK(stick.sample(0, -32768, 337, event) && event.kind == EventKind::above);
+    CHECK(!stick.sample(0, -32768, 666, event));
+    CHECK(stick.sample(0, -32768, 667, event));
+    CHECK(!stick.sample(0, -32768, 761, event));
+    CHECK(stick.sample(0, -32768, 762, event));
+    CHECK(stick.sample(0, -32768, 9000, event));
+    CHECK(!stick.sample(0, -32768, 9000, event)); // No replay of missed repeats.
+    CHECK(!stick.sample(0, -500, 9001, event) && !stick.held());
+    CHECK(stick.sample(-32768, 0, 9002, event) && event.kind == EventKind::left);
+    stick.reset();
+    CHECK(!stick.held() && !stick.sample(-32768, 0, 9999, event));
+    CHECK(!stick.sample(0, 0, 10000, event));
+    CHECK(stick.sample(-32768, 0, 10001, event));
+    CHECK(!stick.sample(-32768, 0, 42, event) && !stick.held());
+    CHECK(!stick.sample(0, 0, 43, event));
+    CHECK(stick.sample(24000, 0, 44, event));
+    CHECK(!stick.sample(10300, 11600, 45, event) && !stick.held());
+}
+
 void routing(Ui& ui) {
     const auto build = [&](bool first) {
         CHECK(ui.begin(screen) == Error::ok);
@@ -498,6 +530,7 @@ int main() {
     const size_t before = allocations;
     transaction(*ui);
     painting(*ui);
+    stick_navigation();
     routing(*ui);
     overlays(*ui);
     scrolling(*ui);

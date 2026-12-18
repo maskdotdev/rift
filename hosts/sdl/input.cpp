@@ -60,6 +60,32 @@ bool gamepad(uint8_t button, EventKind& kind) {
 }
 } // namespace
 
+bool sample(SDL_Gamepad* pad, Stick& stick, uint64_t now_ms, Event& out) {
+    if (!pad || !SDL_GamepadConnected(pad)) {
+        stick.reset();
+        return false;
+    }
+    return stick.sample(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX),
+                        SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY), now_ms, out);
+}
+
+bool shortcut(const SDL_Event& raw, Shortcut& out) {
+    const bool key = raw.type == SDL_EVENT_KEY_DOWN && !raw.key.repeat;
+    const bool pad = raw.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    if ((key && (raw.key.key == SDLK_ESCAPE || raw.key.key == SDLK_AC_BACK)) ||
+        (pad && raw.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
+        out = Shortcut::back;
+    } else if ((key && raw.key.key == SDLK_B) ||
+               (pad && raw.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
+        out = Shortcut::menu;
+    } else if (key && raw.key.key >= SDLK_1 && raw.key.key <= SDLK_5) {
+        out = Shortcut(unsigned(Shortcut::slot1) + raw.key.key - SDLK_1);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool translate(const SDL_Event& raw, Rect screen, int window_w, int window_h, Event& out) {
     out = {EventKind::cancel};
     if (window_w < 1 || window_h < 1 || !valid(screen) || screen.empty()) {

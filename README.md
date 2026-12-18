@@ -24,9 +24,10 @@ The portable library builds offline with just CMake and a compiler.
 ```
 
 Tap, click or use arrows and Enter. The number keys 1–5 activate skills.
-Press B for the pack and Escape to go back. On a controller use the D-pad,
-south face button to activate, north for the pack, east to go back and the
-shoulders to cycle. Raise Ward before using Ember to block a counterattack.
+Press B for the pack and Escape to go back. On a controller use the D-pad
+or left stick to move focus. Press the south face button to activate, north
+for the pack and east to go back. Use the shoulders to cycle. Raise Ward
+before using Ember to block a counterattack.
 
 Open the pack, edit `Oathkeeper` in [app.hpp](examples/ruins/app.hpp) and save.
 The item name should change immediately after compilation. Your equipment,

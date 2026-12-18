@@ -57,6 +57,13 @@ reverse order. Spatial navigation ranks forward candidates by distance with
 a penalty for cross-axis movement. Overlap checks can cost quadratic work
 within the control bound. Use a virtual grid for large collections.
 
+The optional `rift::Stick` takes signed 16-bit axes and monotonic milliseconds.
+Require a neutral sample after attach or reset. It favors the held axis near
+a diagonal and uses separate engage and release thresholds. Holding repeats
+after 330 ms, then every 95 ms. A stalled frame cannot emit multiple moves.
+The SDL host polls the active pad without queueing axis noise. A focus change,
+button press, pointer input or successful reload resets held navigation.
+
 Long frames, interrupted input, and device resets are separate events.
 Queue overflow discards the entire burst and cancels capture. The core
 cannot allocate more space or publish part of an oversized list. To change
