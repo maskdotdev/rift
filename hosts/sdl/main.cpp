@@ -1,7 +1,11 @@
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL_main.h>
 
-#include "project.hpp"
+#ifdef RIFT_LIVE
+#include <live/game.hpp>
+#else
+#include "game.hpp"
+#endif
 #include <rift/textures.hpp>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
@@ -15,11 +19,15 @@
 #include <new>
 
 namespace {
-using ProjectClient = rift::Client<project::App>;
 using namespace rift;
 struct Runtime final {
-    ProjectClient client;
-    project::App& app = client.app;
+#ifdef RIFT_LIVE
+    live::Module game;
+    live::Control control;
+    live::Display display{};
+#else
+    rift::sdl::Game game;
+#endif
     rift::sdl::Presenter painter;
     rift::sdl::Inbox inbox;
     rift::sdl::Events events;
@@ -52,8 +60,10 @@ struct Runtime final {
 };
 
 bool Runtime::load() {
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
-    return textures.load(renderer, "assets/", project::pages);
+#if defined(RIFT_LIVE)
+    return game.textures(textures, renderer);
+#elif defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+    return textures.load(renderer, "assets/", game.pages());
 #else
     const auto* base = SDL_GetBasePath();
     if (!base) {
@@ -64,7 +74,7 @@ bool Runtime::load() {
     if (n < 0 || size_t(n) >= sizeof path) {
         return SDL_SetError("asset root too long");
     }
-    return textures.load(renderer, path, project::pages);
+    return textures.load(renderer, path, game.pages());
 #endif
 }
 void Runtime::controllers() {
@@ -101,7 +111,11 @@ bool Runtime::resize() {
     const float sx = float(width) / float(w), sy = float(height) / float(h);
     const Insets edges{float(safe.x) * sx, float(safe.y) * sy, float(w - safe.x - safe.w) * sx,
                        float(h - safe.y - safe.h) * sy};
-    port = project::viewport(width, height, edges, SDL_GetWindowDisplayScale(window));
+    const auto density = SDL_GetWindowDisplayScale(window);
+#ifdef RIFT_LIVE
+    display = {width, height, edges, density};
+#endif
+    port = game.viewport(width, height, edges, density);
     return true;
 }
 
@@ -114,24 +128,24 @@ bool Runtime::handle(const SDL_Event& e) {
     if ((key && (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK)) ||
         (pad_button && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
         dirty = true;
-        return client.shortcut(Shortcut::back);
+        return game.shortcut(Shortcut::back);
     }
     if ((key && e.key.key == SDLK_B) || (pad_button && e.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
         dirty = true;
-        return client.shortcut(Shortcut::menu);
+        return game.shortcut(Shortcut::menu);
     }
     if (key && e.key.key >= SDLK_1 && e.key.key <= SDLK_5) {
         dirty = true;
-        return client.shortcut(Shortcut(unsigned(Shortcut::slot1) + e.key.key - SDLK_1));
+        return game.shortcut(Shortcut(unsigned(Shortcut::slot1) + e.key.key - SDLK_1));
     }
     Event action{};
     if (!rift::sdl::translate(e, port.screen, w, h, action)) {
         return false;
     }
-    const auto before = app.ui.hovered();
-    const bool nav = app.ui.navigation();
-    const bool acted = client.input(action);
-    dirty |= action.kind != EventKind::move || nav || before != app.ui.hovered();
+    const auto before = game.ui().hovered();
+    const bool nav = game.ui().navigation();
+    const bool acted = game.input(action);
+    dirty |= action.kind != EventKind::move || nav || before != game.ui().hovered();
     return acted;
 }
 
@@ -148,7 +162,7 @@ bool Runtime::iterate() {
         paused = events.activity == rift::sdl::Events::Activity::background;
     }
     if (events.cancel) {
-        app.ui.cancel();
+        game.ui().cancel();
     }
     dirty |= events.redraw || reset_pending;
     const auto now = SDL_GetTicks();
@@ -163,8 +177,19 @@ bool Runtime::iterate() {
         }
         reset_pending = false;
     }
-    if (client.animating()) {
-        client.advance(elapsed);
+#ifdef RIFT_LIVE
+    bool switched = false;
+    if (control.poll(game, renderer, painter, textures, display, switched)) {
+        dirty = true;
+        if (switched) {
+            // Events delivered for the previous layout cannot reach the new one.
+            events.count = 0;
+            game.ui().cancel();
+        }
+    }
+#endif
+    if (game.animating()) {
+        game.advance(elapsed);
         dirty = true;
     }
     if (!dirty && !events.count) {
@@ -179,10 +204,10 @@ bool Runtime::iterate() {
         }
     }
     const auto compose = [&]() {
-        const auto err = app.render(port);
+        const auto err = game.render(port);
         return err == Error::ok || SDL_SetError("Rift: frame rejected (%s)", describe(err));
     };
-    if (events.cancel || !app.ui.view().revision) {
+    if (events.cancel || !game.ui().view().revision) {
         if (!compose()) {
             return false;
         }
@@ -198,7 +223,7 @@ bool Runtime::iterate() {
     if (!compose()) {
         return false;
     }
-    const auto frame = app.ui.view();
+    const auto frame = game.ui().view();
     if (!SDL_SetRenderDrawColor(renderer, 6, 18, 22, 255) || !SDL_RenderClear(renderer) ||
         !painter.draw(renderer, frame, textures.pages(), port.scale)) {
         return false;
@@ -217,12 +242,17 @@ bool Runtime::iterate() {
         SDL_Log("Rift | %s | %u quads | %u draws", SDL_GetRendererName(renderer), stats.quads,
                 stats.draws);
     }
+#ifdef RIFT_LIVE
+    control.answer(game, renderer, port.scale);
+#endif
     if (!SDL_RenderPresent(renderer)) {
         return false;
     }
     dirty = false;
-#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SDL_PLATFORM_IOS)
-    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, client.animating() ? "120" : "waitevent");
+#if defined(RIFT_LIVE)
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, game.animating() ? "120" : "20");
+#elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SDL_PLATFORM_IOS)
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, game.animating() ? "120" : "waitevent");
 #endif
     return true;
 }
@@ -236,10 +266,10 @@ SDL_AppResult error() {
 static Runtime* live = nullptr;
 extern "C" EMSCRIPTEN_KEEPALIVE const char* rift_inspect() {
     static project::Snapshot snapshot;
-    if (!live || live->app.ui.view().revision == 0) {
+    if (!live || live->game.ui().view().revision == 0) {
         return nullptr;
     }
-    return snapshot.read(live->app, live->port.scale);
+    return snapshot.read(live->game.client.app, live->port.scale);
 }
 #endif
 
@@ -264,6 +294,14 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
         rt->snapshot = argv[2];
     }
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifdef RIFT_LIVE
+    if (!rt->control.start(rt->game)) {
+        return error();
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--hidden") == 0) {
+        flags |= SDL_WINDOW_HIDDEN;
+    }
+#endif
     if (rt->snapshot) {
         flags |= SDL_WINDOW_HIDDEN;
     }
@@ -296,6 +334,11 @@ SDL_AppResult SDL_AppIterate(void* state) {
     if (!runtime.iterate()) {
         return error();
     }
+#ifdef RIFT_LIVE
+    if (runtime.control.quit) {
+        return SDL_APP_SUCCESS;
+    }
+#endif
     return runtime.snapshot ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
 }
 void SDL_AppQuit(void* state, SDL_AppResult) {

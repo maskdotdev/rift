@@ -12,6 +12,10 @@ class Textures final {
     Textures& operator=(const Textures&) = delete;
     ~Textures() { release(); }
     std::span<SDL_Texture* const> pages() const { return {textures_.data(), count_}; }
+    void swap(Textures& other) {
+        textures_.swap(other.textures_);
+        std::swap(count_, other.count_);
+    }
     void release() {
         for (auto& page : textures_) {
             if (page) {
