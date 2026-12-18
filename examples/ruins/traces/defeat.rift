@@ -1,0 +1,11 @@
+tap act.strike
+tap act.strike
+tap act.strike
+tap act.strike
+tap act.strike
+tap act.strike
+expect page defeat
+expect absent act.strike
+tap run.again
+expect hero 86
+expect foe 180

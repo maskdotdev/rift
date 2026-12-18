@@ -1,0 +1,55 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.13.0' }
+}
+apply plugin: 'com.android.application'
+
+def workspace = file('../..')
+def sdl = providers.gradleProperty('sdlSource').getOrElse(new File(workspace, '.work/vendor/SDL3-3.4.20').path)
+def projectDirRift = file(providers.gradleProperty('riftProject').getOrElse(new File(workspace, 'examples/ruins').path))
+def config = new groovy.json.JsonSlurper().parse(new File(projectDirRift, 'rift.json'))
+def targetDir = new File(providers.gradleProperty('riftOut').getOrElse(new File(workspace, 'out').path), 'android')
+layout.buildDirectory.set(targetDir)
+def assetsTask = tasks.register('riftAssets', Sync) {
+    from new File(projectDirRift, 'assets')
+    into new File(targetDir, 'rift-data/assets')
+}
+android {
+    namespace config.id
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    compileSdk 36
+    ndkVersion '29.0.14206865'
+    defaultConfig {
+        applicationId config.id
+        manifestPlaceholders = [riftTitle: config.title]
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        externalNativeBuild {
+            cmake {
+                arguments '-DRIFT_SDL_SOURCE=' + sdl, '-DRIFT_PROJECT_DIR=' + projectDirRift.path, '-DRIFT_SDL=ON', '-DRIFT_EXAMPLES=ON',
+                          '-DRIFT_TESTS=OFF', '-DANDROID_STL=c++_static'
+                abiFilters 'arm64-v8a', 'x86_64'
+                targets 'rift_demo', 'SDL3-shared'
+            }
+        }
+    }
+    sourceSets {
+        main {
+            java.srcDir new File(sdl, 'android-project/app/src/main/java')
+            assets.srcDir new File(targetDir, 'rift-data')
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            version '3.22.1'
+            path new File(workspace, 'CMakeLists.txt')
+            buildStagingDirectory new File(targetDir.parentFile, 'android-cxx')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn assetsTask }

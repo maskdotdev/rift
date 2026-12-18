@@ -1,0 +1,21 @@
+tap act.ward
+expect disabled act.ward
+tap act.ember
+expect hero 86
+tap act.ember
+expect foe 96
+expect disabled act.ember
+tap act.frost
+tap act.strike
+tap act.strike
+tap enemy
+expect foe 2
+tap act.strike
+expect foe 0
+expect absent enemy
+expect enabled chest
+tap chest
+expect page reward
+key accept
+expect page field
+expect turns 0

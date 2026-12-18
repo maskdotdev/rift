@@ -1,0 +1,22 @@
+down enemy
+key cancel
+up enemy
+expect turns 0
+down enemy
+size 390x844
+up enemy
+expect turns 0
+key next
+expect focus pack.open
+key accept
+expect page pack
+expect focus gear.ring
+key right
+expect focus supply.tonic
+key accept
+expect selected supply.tonic
+tap pack.use
+expect hero 100
+back
+expect page field
+expect focus pack.open

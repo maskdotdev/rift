@@ -1,0 +1,16 @@
+# Show inventory, move selection with controller focus and equip an item.
+expect page field
+tap pack.open
+expect page pack
+expect absent enemy
+tap tab.gear
+expect selected tab.gear
+expect absent supply.tonic
+tap gear.ring
+expect selected gear.ring
+tap pack.use
+expect equipped gear.ring
+expect disabled pack.use
+tap tab.all
+tap gear.staff
+expect enabled pack.use

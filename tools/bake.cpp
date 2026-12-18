@@ -1,0 +1,202 @@
+// Host-only asset compiler. Run from examples/ruins. Runtime builds need only
+// the resulting metrics and two PNGs. No font rasterizer is linked into Rift.
+#include <SDL3/SDL.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include FT_MULTIPLE_MASTERS_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+
+namespace {
+using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
+constexpr int width = 2048, height = 512;
+struct Pixel {
+    uint8_t r, g, b, a;
+};
+static_assert(sizeof(Pixel) == 4);
+[[noreturn]] void die(const char* error) {
+    std::fprintf(stderr, "bake: %s (%s)\n", error, SDL_GetError());
+    std::exit(1);
+}
+Pixel& at(SDL_Surface* surface, int x, int y) {
+    if (x < 0 || y < 0 || x >= surface->w || y >= surface->h) {
+        die("out of atlas space");
+    }
+    auto* row = static_cast<uint8_t*>(surface->pixels) + y * surface->pitch;
+    return reinterpret_cast<Pixel*>(row)[x];
+}
+void sprites(SDL_Surface* atlas, const char* path, int n, int stride, int y_start, int size) {
+    Surface original(SDL_LoadPNG(path), SDL_DestroySurface);
+    if (!original || original->w != 1254 || original->h != 1254) {
+        die(path);
+    }
+    Surface source(SDL_ConvertSurface(original.get(), SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
+    if (!source) {
+        die("cannot unpack sprite sheet");
+    }
+    // Average premultiplied color, then return straight alpha. Dropping transparent
+    // texels from the color average avoids dark halos on a bright background.
+    for (int i = 0; i < n * n; ++i) {
+        const int dst_x = (i % (1024 / stride)) * stride + (stride - size) / 2;
+        const int dst_y = (i / (1024 / stride)) * stride + y_start + (stride - size) / 2;
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                uint32_t r = 0, g = 0, b = 0, a = 0;
+                constexpr int samples = 4;
+                for (int sy = 0; sy < samples; ++sy) {
+                    for (int sx = 0; sx < samples; ++sx) {
+                        const int u =
+                            ((i % n * size + x) * 8 + 2 * sx + 1) * source->w / (n * size * 8);
+                        const int v =
+                            ((i / n * size + y) * 8 + 2 * sy + 1) * source->h / (n * size * 8);
+                        Pixel p = at(source.get(), u, v);
+                        a += p.a;
+                        r += uint32_t(p.a) * p.r;
+                        g += uint32_t(p.a) * p.g;
+                        b += uint32_t(p.a) * p.b;
+                    }
+                }
+                auto& out = at(atlas, dst_x + x, dst_y + y);
+                if (a > 0) {
+                    out = {uint8_t(r / a), uint8_t(g / a), uint8_t(b / a), uint8_t(a / 16)};
+                }
+            }
+        }
+    }
+}
+
+void masks(SDL_Surface* atlas) {
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const float dx = float(x) - 31.5f, dy = float(y) - 31.5f;
+            const float distance = std::sqrt(dx * dx + dy * dy);
+            const float t = std::max(0.f, 1.f - distance / 31);
+            auto mask = [&](int start, float alpha) {
+                const auto value = uint8_t(std::clamp(alpha * 255.f + .5f, 0.f, 255.f));
+                at(atlas, 1024 + start + x, 448 + y) = {255, 255, 255, value};
+            };
+            mask(0, 31.f - distance);
+            mask(128, t * t * (3 - 2 * t));
+            mask(256, 2.f - std::abs(distance - 29));
+            mask(384, 1);
+            mask(512, std::min(31.f - std::max(std::abs(dx), std::abs(dy)),
+                               55.f - std::abs(dx) - std::abs(dy)));
+        }
+    }
+}
+
+struct Shelf {
+    int x = 1026, y = 2, line = 0;
+    void place(int w, int h) {
+        if (x + w + 2 >= width) {
+            x = 1026;
+            y += line + 4;
+            line = 0;
+        }
+        if (y + h + 2 >= height || x + w + 2 >= width) {
+            die("font atlas full");
+        }
+        line = std::max(line, h);
+    }
+};
+
+void bake_font(FT_Library lib, SDL_Surface* atlas, Shelf& shelf, FILE* header, const char* file,
+               const char* name, int em, int weight) {
+    FT_Face face = nullptr;
+    if (FT_New_Face(lib, file, 0, &face)) {
+        die(file);
+    }
+    FT_Fixed coordinate = FT_Fixed(weight) << 16;
+    if (FT_Set_Var_Design_Coordinates(face, 1, &coordinate) ||
+        FT_Set_Pixel_Sizes(face, 0, unsigned(em))) {
+        die("font settings");
+    }
+    const auto flags = FT_LOAD_RENDER | FT_LOAD_TARGET_NORMAL;
+    if (FT_Load_Char(face, 'H', flags)) {
+        die("missing H");
+    }
+    const int cap = face->glyph->bitmap_top;
+    std::fprintf(header, "inline constexpr rift::Glyph %s_glyphs[]{\n", name);
+    const auto pack = [&](uint32_t scalar) {
+        if (!FT_Get_Char_Index(face, scalar)) {
+            return;
+        }
+        if (FT_Load_Char(face, scalar, flags)) {
+            die("rasterizing glyph");
+        }
+        const auto& bitmap = face->glyph->bitmap;
+        if (bitmap.pixel_mode != FT_PIXEL_MODE_GRAY) {
+            die("expected gray coverage");
+        }
+        const int w = int(bitmap.width), h = int(bitmap.rows);
+        shelf.place(w, h);
+        for (int y = -1; y <= h; ++y) {
+            for (int x = -1; x <= w; ++x) {
+                const bool in = x >= 0 && y >= 0 && x < w && y < h;
+                const uint8_t alpha = in ? bitmap.buffer[y * bitmap.pitch + x] : uint8_t(0);
+                at(atlas, shelf.x + x, shelf.y + y) = {255, 255, 255, alpha};
+            }
+        }
+        std::fprintf(header, "    {%u, %d, %d, %d, %d, %d, %d, %d},\n", scalar, shelf.x, shelf.y, w, h,
+                     face->glyph->bitmap_left, face->glyph->bitmap_top,
+                     int((face->glyph->advance.x + 32) / 64));
+        shelf.x += w + 4;
+    };
+    for (uint32_t c = 32; c <= 126; ++c) {
+        pack(c);
+    }
+    for (uint32_t c = 160; c <= 255; ++c) {
+        pack(c);
+    }
+    for (uint32_t c : {0x152u, 0x153u, 0x178u, 0x2013u, 0x2014u, 0x2018u, 0x2019u, 0x201cu, 0x201du,
+                       0x2022u, 0x2026u, 0x2190u, 0x2192u, 0x2212u}) {
+        pack(c);
+    }
+    std::fprintf(header, "};\ninline const rift::Font %s{%s_glyphs, 1, %d, %d, %d, %d};\n", name, name,
+                 width, height, em, cap);
+    FT_Done_Face(face);
+}
+} // namespace
+
+int main() {
+    Surface atlas(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
+    if (!atlas) {
+        die("atlas allocation");
+    }
+    if (!SDL_FillSurfaceRect(atlas.get(), nullptr, 0)) {
+        die("clear");
+    }
+    sprites(atlas.get(), "art/actors.png", 2, 256, 0, 248);
+    sprites(atlas.get(), "art/items.png", 4, 128, 256, 120);
+    masks(atlas.get());
+    FT_Library lib;
+    if (FT_Init_FreeType(&lib)) {
+        die("initialize FreeType");
+    }
+    FILE* header = std::fopen("atlas.hpp", "wb");
+    if (!header) {
+        die("write metrics");
+    }
+    std::fprintf(header, "// Generated by tools/bake.cpp\n#pragma once\n#include "
+                         "<rift/text.hpp>\nnamespace ruins::atlas {\n");
+    Shelf shelf;
+    bake_font(lib, atlas.get(), shelf, header, "fonts/SourceSans3.ttf", "body", 34, 610);
+    bake_font(lib, atlas.get(), shelf, header, "fonts/Alegreya.ttf", "title", 48, 650);
+    std::fprintf(header, "} // namespace ruins::atlas\n");
+    if (std::fclose(header) != 0) {
+        die("flush metrics");
+    }
+    if (shelf.y + shelf.line + 2 > 448) {
+        die("glyphs overlap mask strip");
+    }
+    FT_Done_FreeType(lib);
+    if (!SDL_SavePNG(atlas.get(), "assets/atlas.png")) {
+        die("save atlas");
+    }
+    std::printf("atlas %dx%d, shelf %d\n", width, height, shelf.y + shelf.line);
+}
