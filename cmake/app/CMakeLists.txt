@@ -84,6 +84,10 @@ endif()
 
 if(RIFT_TESTS AND NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN AND
    dir STREQUAL "${PROJECT_SOURCE_DIR}/examples/ruins")
+  add_executable(rift_soak ../../tests/soak.cpp ../../tests/allocations.cpp)
+  rift_target(rift_soak)
+  target_link_libraries(rift_soak PRIVATE rift_project rift_agent)
+  add_test(NAME simulation COMMAND rift_soak 180013 2000)
   add_executable(rift_reload_tests ../../tests/reload.cpp)
   rift_target(rift_reload_tests)
   target_link_libraries(rift_reload_tests PRIVATE rift_project)

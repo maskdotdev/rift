@@ -51,6 +51,9 @@ def args():
         action="store_true",
         help="also exercise real code and asset reloads in a disposable project",
     )
+    soak = commands.add_parser("soak", help="run the same deterministic fault simulation twice")
+    soak.add_argument("--seed", type=int, default=180013)
+    soak.add_argument("--steps", type=int, default=10000)
     bench = commands.add_parser("bench", help="emit JSON latency samples and allocation counts")
     bench.add_argument("--samples", type=int, default=5000)
     bench.add_argument("--budget-us", type=int, default=0, help="fail if any CPU p99 exceeds this")
@@ -136,6 +139,10 @@ def main():
             build.check_install(root)
         if option.live:
             build.run([sys.executable, build.ROOT / "tests/hot_reload.py"], output=True)
+        return
+    if command == "soak":
+        root = build.native("cpu", headless=True, target="rift_soak")
+        build.run([build.example(root, "rift_soak"), option.seed, option.steps], output=True)
         return
     if command == "bench" and not option.renderer:
         root = build.native("cpu", headless=True, target="rift_bench")
