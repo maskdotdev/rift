@@ -153,6 +153,7 @@ def configure(name, settings, target=None, env=None):
         "RIFT_SDL": "ON",
     }
     options.update(settings)
+    options["RIFT_PROJECT_DIR"] = ""
     if options["RIFT_EXAMPLES"] == "ON":
         manifest(PROJECT)
         options["RIFT_PROJECT_DIR"] = PROJECT
@@ -525,3 +526,20 @@ def check_install(root):
         )
         run(["cmake", "--build", target])
         run(["ctest", "--test-dir", target, "--output-on-failure"], output=True)
+
+        host = Path(tmp) / "external-host"
+        run(
+            [
+                "cmake",
+                "-S",
+                ROOT / "tests/external_host",
+                "-B",
+                host,
+                "-G",
+                "Ninja",
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DRIFT_STRICT=ON",
+            ]
+        )
+        run(["cmake", "--build", host])
+        run(["ctest", "--test-dir", host, "--output-on-failure"], output=True)

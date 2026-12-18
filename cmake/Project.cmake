@@ -1,0 +1,22 @@
+# A private host can link the entire project with no dependency on SDL,
+# the desktop entry point, the tooling or any other system SDK.
+get_filename_component(dir "${RIFT_PROJECT_DIR}" ABSOLUTE)
+set(manifest "${dir}/rift.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${manifest}")
+file(READ "${manifest}" config)
+string(JSON RIFT_APP_ID GET "${config}" id)
+string(JSON RIFT_TITLE GET "${config}" title)
+if(NOT RIFT_APP_ID MATCHES "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" OR
+   NOT RIFT_TITLE MATCHES "^[a-zA-Z0-9][a-zA-Z0-9 ._'-]*$")
+  message(FATAL_ERROR "Check project id and title in ${manifest}")
+endif()
+if(NOT EXISTS "${dir}/project.hpp" OR NOT IS_DIRECTORY "${dir}/assets")
+  message(FATAL_ERROR "A Rift project needs project.hpp and an assets directory")
+endif()
+file(GLOB app_sources CONFIGURE_DEPENDS "${dir}/*.cpp")
+add_library(rift_project STATIC ${app_sources})
+add_library(rift::project ALIAS rift_project)
+rift_target(rift_project)
+target_link_libraries(rift_project PUBLIC rift)
+target_include_directories(rift_project PUBLIC "${dir}")
+set_target_properties(rift_project PROPERTIES POSITION_INDEPENDENT_CODE ON)
