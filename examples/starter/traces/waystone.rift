@@ -1,0 +1,20 @@
+# Both pointer and navigation must pass through the published control list.
+expect visible waypoint.1
+expect selected waypoint.1
+tap waypoint.3
+expect selected waypoint.3
+expect disabled travel
+key previous
+expect focus waypoint.2
+key accept
+expect selected waypoint.2
+expect enabled travel
+tap travel
+expect disabled travel
+size 390x844
+expect disabled travel
+wait 750
+expect disabled travel
+tap waypoint.3
+expect enabled travel
+expect visible waypoint.3

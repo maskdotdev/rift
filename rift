@@ -23,6 +23,12 @@ def args():
         )
         return cmd
 
+    new = commands.add_parser("new", help="create a small, playable project with hot reload")
+    new.add_argument("path", type=Path)
+    new.add_argument("--id", dest="app_id", help="unique reverse-domain application ID")
+    font = commands.add_parser("font", help="compile a font and metrics into a new folder")
+    font.add_argument("source", type=Path)
+    font.add_argument("output", type=Path)
     project_command("build", "compile the native runtime and game")
     project_command("play", "launch the native game")
     dev = project_command("dev", "watch C++ and assets, hot-swap the running desktop game")
@@ -89,6 +95,12 @@ def main():
             if not reply["ok"]:
                 sys.exit(1)
         return
+    if command == "new":
+        print(build.new_project(option.path, option.app_id))
+        return
+    if command == "font":
+        print(build.bake_font(option.source, option.output))
+        return
     if command == "doctor":
         print(json.dumps(build.doctor(), indent=2))
         return
@@ -107,6 +119,8 @@ def main():
         name += "-san" if option.sanitize else ""
         root = build.native(name, core=option.core, sanitize=option.sanitize)
         build.run(["ctest", "--test-dir", root, "--output-on-failure"], output=True)
+        if option.core:
+            build.check_install(root)
         if option.live:
             build.run([sys.executable, build.ROOT / "tests/hot_reload.py"], output=True)
         return

@@ -1,4 +1,5 @@
 #include "skin.hpp"
+#include <rift/widgets.hpp>
 
 #include <cmath>
 
@@ -20,12 +21,7 @@ void backdrop(Ui& u, Layout l) {
 }
 
 void bar(Ui& u, Rect r, int current, int max, Color high, Color low, bool text) {
-    u.fill(r, rgb(0x090f14, 245));
-    u.stroke(r, 1, rgb(0x928065));
-    const auto inner = r.inset(2);
-    const Rect fill{inner.x, inner.y, inner.w * float(current) / float(max), inner.h};
-    u.gradient(fill, high, low);
-    u.fill({fill.x, fill.y, fill.w, 1}, rgb(0xfffdd6, 130));
+    widgets::meter(u, r, float(current), float(max), {high, low});
     if (text) {
         char value[32]{};
         std::snprintf(value, sizeof value, "%d / %d", current, max);

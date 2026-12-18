@@ -366,3 +366,64 @@ def doctor():
         "targets": list(TARGETS),
         "licensed_external_hosts_only": list(CONSOLES),
     }
+
+
+def new_project(destination: Path, app_id: str | None):
+    destination = destination.expanduser().absolute()
+    if destination.exists() or destination.is_symlink():
+        raise ValueError(f"refusing to overwrite {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+        stage = Path(temp) / "project"
+        shutil.copytree(
+            ROOT / "examples/starter",
+            stage,
+            ignore=shutil.ignore_patterns("out", ".DS_Store", ".cache"),
+        )
+        config = manifest(stage)
+        slug = re.sub("[^a-z0-9]", "", destination.name.lower())[:40] or "starter"
+        if slug[0].isdigit():
+            slug = "game" + slug
+        config["id"] = app_id or "dev.rift." + slug
+        (stage / "rift.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+        manifest(stage)
+        stage.rename(destination)
+    return destination
+
+
+def bake_font(source: Path, output: Path):
+    source = source.expanduser().resolve(strict=True)
+    output = output.expanduser().absolute()
+    if output.exists() or output.is_symlink():
+        raise ValueError(f"choose an unused output directory, {output} already exists")
+    root = native("tools", tools=True, target="rift_bake")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        folder = Path(temp) / "atlas"
+        (folder / "assets").mkdir(parents=True)
+        run([program(root, "rift_bake"), "--font", source], cwd=folder)
+        folder.rename(output)
+    return output
+
+
+def check_install(root):
+    """Compile a separate CMake project against a clean SDK installation."""
+    with tempfile.TemporaryDirectory(prefix="consumer-", dir=root) as tmp:
+        dest = Path(tmp) / "sdk"
+        target = Path(tmp) / "build"
+        run(["cmake", "--install", root, "--prefix", dest])
+        run(
+            [
+                "cmake",
+                "-S",
+                ROOT / "tests/consumer",
+                "-B",
+                target,
+                "-G",
+                "Ninja",
+                "-DCMAKE_BUILD_TYPE=Release",
+                f"-DCMAKE_PREFIX_PATH={dest}",
+            ]
+        )
+        run(["cmake", "--build", target])
+        run(["ctest", "--test-dir", target, "--output-on-failure"], output=True)
