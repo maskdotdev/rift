@@ -77,9 +77,10 @@ def run(port):
         with ThreadingHTTPServer(("127.0.0.1", port), handler(directory)) as server:
             version = 0
 
-            def report(message):
+            def report(message, state="compiling"):
                 hot.atomic(
-                    directory / "latest", json.dumps({"version": version, "message": message})
+                    directory / "latest",
+                    json.dumps({"version": version, "message": message, "build": state}),
                 )
 
             report("Compiling the first frame…")
@@ -109,10 +110,10 @@ def run(port):
                             shutil.copy2(root / "app" / name, stage / name)
                     except (subprocess.CalledProcessError, ValueError, OSError) as error:
                         hot.emit("build_failed", version=version, reason=str(error))
-                        report("Build failed. See the compiler output in your terminal.")
+                        report("Build failed. See the compiler output in your terminal.", "failed")
                         continue
                     version += 1
-                    report("")
+                    report("", "published")
                     hot.emit(
                         "published",
                         version=version,

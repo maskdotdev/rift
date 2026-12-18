@@ -17,7 +17,9 @@
 <script>
   const canvas = document.getElementById('canvas');
   const statusNode = document.getElementById('status');
+  let phase = 'loading';
   const fail = () => {
+    phase = 'failed';
     statusNode.hidden = false;
     statusNode.textContent = 'Rift could not start. Check WebGL and reload.';
   };
@@ -25,14 +27,21 @@
   canvas.addEventListener('webglcontextlost', fail);
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   window.rift = Object.freeze({
+    phase: () => phase,
     inspect() {
+      if (phase !== 'ready') return null;
       const pointer = Module._rift_inspect?.();
       return pointer ? JSON.parse(Module.UTF8ToString(pointer)) : null;
     },
   });
   var Module = {
     canvas, onAbort: fail,
-    onRuntimeInitialized() { statusNode.hidden = true; if (window === window.top) canvas.focus(); },
+    riftFailed: fail,
+    riftReady() {
+      phase = 'ready';
+      statusNode.hidden = true;
+      if (window === window.top) canvas.focus();
+    },
   };
 </script>
 <script async src="Rift.js" onerror="fail()"></script>

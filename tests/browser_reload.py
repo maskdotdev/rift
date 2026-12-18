@@ -58,12 +58,36 @@ def check(work):
                 && rift.inspect().page === 'field' && document.querySelectorAll('iframe').length === 1""")
             page.keyboard.press("1")
             page.wait_for_function("rift.inspect().foe === 116")
+            # Compilation errors never publish. The active instance stays usable.
+            header.write_text(old + "\n#error deliberate_web_reload_test\n", encoding="utf-8")
+            page.wait_for_function("rift.status().build === 'failed'")
+            assert page.evaluate("rift.status().active === 4 && rift.inspect().foe === 116")
+            page.keyboard.press("b")
+            page.wait_for_function("rift.inspect().page === 'pack'")
+            header.write_text(old, encoding="utf-8")
+            page.wait_for_function("rift.status().active === 5")
+
+            # An aborted child must not hide, steal focus from, or replace the game.
+            asset = project / "assets/court.png"
+            png = asset.read_bytes()
+            asset.write_bytes(b"bad web texture")
+            page.wait_for_function(
+                "rift.status().attempted === 6 && rift.status().error.includes('opening frame')",
+                timeout=12000,
+            )
+            assert page.evaluate("rift.status().active === 5 && rift.inspect().page === 'pack'")
+            page.keyboard.press("Escape")
+            page.wait_for_function("rift.inspect().page === 'field'")
+            asset.write_bytes(png)
+            page.wait_for_function("rift.status().active === 7")
+            assert page.evaluate("""window.sentinel === 'same document' && rift.inspect().foe === 116
+                && rift.inspect().page === 'field' && document.querySelectorAll('iframe').length === 1""")
             assert not errors, errors
             print(
                 json.dumps(
                     {
                         "same_document": True,
-                        "active": 4,
+                        "active": 7,
                         "rejection_recovered": True,
                         "foe": page.evaluate("rift.inspect().foe"),
                     }

@@ -9,6 +9,9 @@
 #include <rift/textures.hpp>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
+// Runtime initialization precedes window creation, texture upload and drawing.
+EM_JS(void, rift_ready, (), { Module['riftReady'](); });
+EM_JS(void, rift_failed, (), { Module['riftFailed'](); });
 #endif
 #include <rift/inbox.hpp>
 
@@ -248,6 +251,13 @@ bool Runtime::iterate() {
     if (!SDL_RenderPresent(renderer)) {
         return false;
     }
+#ifdef __EMSCRIPTEN__
+    static bool announced = false;
+    if (!announced) {
+        rift_ready();
+        announced = true;
+    }
+#endif
     dirty = false;
 #if defined(RIFT_LIVE)
     if (!control.presented(game, port.scale)) {
@@ -260,6 +270,9 @@ bool Runtime::iterate() {
     return true;
 }
 SDL_AppResult error() {
+#ifdef __EMSCRIPTEN__
+    rift_failed();
+#endif
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rift: %s", SDL_GetError());
     return SDL_APP_FAILURE;
 }

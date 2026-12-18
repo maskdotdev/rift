@@ -17,11 +17,12 @@
 <script>
   const status = document.querySelector('#message');
   let active = null, attempted = 0, activeVersion = 0, error = '';
+  let build = 'connecting';
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const state = frame => frame?.contentWindow?.rift?.inspect?.();
   window.rift = Object.freeze({
     inspect: () => state(active),
-    status: () => ({active: activeVersion, attempted, error})
+    status: () => ({active: activeVersion, attempted, error, build})
   });
   function show(text) {
     status.hidden = !text;
@@ -37,7 +38,9 @@
       // Keep the existing document interactive during fetch, compile and GPU setup.
       const deadline = performance.now() + 15000;
       while (!state(candidate)) {
-        if (performance.now() >= deadline) throw Error('The next build could not draw its opening frame.');
+        if (candidate.contentWindow?.rift?.phase() === 'failed' || performance.now() >= deadline) {
+          throw Error('The next build could not draw its opening frame.');
+        }
         await pause(50);
       }
       if (active) {
@@ -66,12 +69,14 @@
     try {
       const response = await fetch('/latest', {cache:'no-store'});
       const revision = await response.json();
+      build = revision.build;
       if (revision.version > attempted) {
         attempted = revision.version;
         await replace(attempted);
       }
       show(revision.message || error);
     } catch {
+      build = 'disconnected';
       show('Rift dev server disconnected.');
     } finally {
       setTimeout(poll, 250);
