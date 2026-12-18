@@ -271,6 +271,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* rift_inspect() {
     }
     return snapshot.read(live->game.client.app, live->port.scale);
 }
+#ifdef RIFT_WEB_LIVE
+#include <live/web.hpp>
+#endif
 #endif
 
 SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {

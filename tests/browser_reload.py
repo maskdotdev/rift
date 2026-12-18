@@ -1,0 +1,91 @@
+"""Exercise state transfer and rejection in an actual WebAssembly browser game."""
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check(work):
+    project = work / "game"
+    shutil.copytree(
+        ROOT / "examples/ruins", project, ignore=shutil.ignore_patterns("out", "art", "fonts")
+    )
+    command = [sys.executable, str(ROOT / "rift"), "dev", "--web", "--project", str(project)]
+    host = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    try:
+        info = json.loads(host.stdout.readline())
+        assert info["event"] == "serving"
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(args=["--enable-unsafe-swiftshader"])
+            page = browser.new_page(viewport={"width": 1280, "height": 720}, has_touch=True)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(info["url"])
+            page.wait_for_function("rift.status().active === 1", timeout=240000)
+            page.evaluate("window.sentinel = 'same document'")
+            page.keyboard.press("2")
+            page.wait_for_function("rift.inspect()?.hero === 71")
+            page.keyboard.press("b")
+            page.wait_for_function("rift.inspect()?.page === 'pack'")
+            header = project / "app.hpp"
+            old = header.read_text(encoding="utf-8")
+            header.write_text(old.replace("Oathkeeper", "Riftkeeper"), encoding="utf-8")
+            page.wait_for_function("rift.status().active === 2")
+            assert page.evaluate("""() => {
+                const v = rift.inspect();
+                return v.ui.controls.some(c => c.id === 'gear.ring' && c.label === 'Riftkeeper')
+                  && v.hero === 71 && v.foe === 138 && v.page === 'pack' && v.ui.focus === 'gear.ring';
+            }""")
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.wait_for_function("rift.inspect()?.ui.bounds_px[2] === 390")
+            header.write_text(old.replace("state_schema = 1", "state_schema = 2"), encoding="utf-8")
+            page.wait_for_function("rift.status().attempted === 3 && rift.status().error !== ''")
+            assert page.evaluate("rift.status().active === 2 && rift.inspect().hero === 71")
+            page.keyboard.press("Escape")
+            page.wait_for_function("rift.inspect()?.page === 'field'")
+            header.write_text(old, encoding="utf-8")
+            page.wait_for_function("rift.status().active === 4")
+            assert page.evaluate("""window.sentinel === 'same document' && rift.inspect().hero === 71
+                && rift.inspect().page === 'field' && document.querySelectorAll('iframe').length === 1""")
+            page.keyboard.press("1")
+            page.wait_for_function("rift.inspect().foe === 116")
+            assert not errors, errors
+            print(
+                json.dumps(
+                    {
+                        "same_document": True,
+                        "active": 4,
+                        "rejection_recovered": True,
+                        "foe": page.evaluate("rift.inspect().foe"),
+                    }
+                )
+            )
+            browser.close()
+    finally:
+        if host.poll() is None:
+            if os.name == "nt":
+                host.terminate()
+            else:
+                host.send_signal(signal.SIGINT)
+            try:
+                host.wait(5)
+            except subprocess.TimeoutExpired:
+                host.kill()
+                host.wait()
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("run this check without Python -O")
+    (ROOT / ".work").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / ".work", prefix="web-test-") as folder:
+        check(Path(folder))

@@ -56,6 +56,11 @@ if(RIFT_SDL)
     if(EMSCRIPTEN)
       set_target_properties(rift_demo PROPERTIES SUFFIX ".js")
       target_link_libraries(rift_demo PRIVATE rift_agent)
+      option(RIFT_WEB_LIVE "Build the browser-side development state bridge" OFF)
+      if(RIFT_WEB_LIVE)
+        target_compile_definitions(rift_demo PRIVATE RIFT_WEB_LIVE)
+        target_include_directories(rift_demo PRIVATE "${PROJECT_SOURCE_DIR}/tools")
+      endif()
       target_link_options(rift_demo PRIVATE "-sEXPORTED_RUNTIME_METHODS=UTF8ToString"
         "SHELL:--preload-file \"${dir}/assets@/assets\""
         -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sINITIAL_MEMORY=67108864

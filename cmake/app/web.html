@@ -32,7 +32,7 @@
   });
   var Module = {
     canvas, onAbort: fail,
-    onRuntimeInitialized() { statusNode.hidden = true; canvas.focus(); },
+    onRuntimeInitialized() { statusNode.hidden = true; if (window === window.top) canvas.focus(); },
   };
 </script>
 <script async src="Rift.js" onerror="fail()"></script>

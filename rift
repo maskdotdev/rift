@@ -35,6 +35,10 @@ def args():
     dev.add_argument(
         "--hidden", action="store_true", help="use an invisible window for automated checks"
     )
+    dev.add_argument(
+        "--web", action="store_true", help="serve a hot-reloading WebAssembly preview on loopback"
+    )
+    dev.add_argument("--port", type=int, default=0, help="optional local web port")
     live = project_command("live", "control an existing local development window")
     live.add_argument("action", choices=("inspect", "tap", "key", "capture", "quit"))
     live.add_argument("value", nargs="?")
@@ -88,7 +92,16 @@ def main():
         from tools import hot
 
         if command == "dev":
-            hot.develop(option.hidden)
+            if option.web:
+                if option.hidden:
+                    raise ValueError("--hidden only applies to a native window")
+                from tools import web_live
+
+                web_live.run(option.port)
+            elif option.port:
+                raise ValueError("--port requires --web")
+            else:
+                hot.develop(option.hidden)
         else:
             reply = hot.request(option.action, option.value)
             print(json.dumps(reply))
