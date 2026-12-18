@@ -244,12 +244,17 @@ def android(out):
     return Path(shutil.copy2(path, out / "Rift-debug.apk"))
 
 
-def windows_cross(dest):
+def zig_path():
     zig = os.environ.get("RIFT_ZIG") or shutil.which("zig")
     if not zig:
         zig = next((WORK / "qa/lib").glob("python*/site-packages/ziglang/zig"), None)
     if not zig:
-        raise Unavailable("use Zig 0.14.1, set RIFT_ZIG, or supply a Windows CMake toolchain")
+        raise Unavailable("use Zig 0.14.1, set RIFT_ZIG, or supply a CMake toolchain")
+    return Path(zig).resolve()
+
+
+def windows_cross(dest):
+    zig = zig_path()
     dev = archive(f"SDL3-devel-{SDL}-mingw.tar.gz", MINGW_SHA, WORK / "mingw")
     sdk = dev / "x86_64-w64-mingw32"
     config = manifest(PROJECT)
@@ -310,7 +315,13 @@ def stage(target, toolchain, out):
     if target == "windows" and HOST != "windows" and not toolchain:
         return windows_cross(out)
     opts, env = {}, None
-    if target == "web":
+    name = target
+    if target == "linux" and HOST == "macos" and not toolchain:
+        from . import linux
+
+        env, toolchain = linux.cross()
+        name = "linux-zig"
+    elif target == "web":
         env, toolchain = web_env()
     elif target in ("macos", "ios", "ios-sim"):
         if HOST != "macos":
@@ -334,7 +345,7 @@ def stage(target, toolchain, out):
             raise Unavailable(f"missing toolchain: {toolchain}")
         opts["CMAKE_TOOLCHAIN_FILE"] = toolchain.resolve()
     opts["RIFT_SDL_SOURCE"] = sdl_source()
-    root = configure(target, opts, "rift_demo", env)
+    root = configure(name, opts, "rift_demo", env)
     source = root / "app"
     if target in ("macos", "ios-sim", "ios"):
         bundle = shutil.copytree(source / "Rift.app", out / "Rift.app")
