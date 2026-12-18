@@ -1,0 +1,25 @@
+# The first row must not activate when it is revealed by a drag.
+expect absent waypoint.7
+down waypoint.5
+move waypoint.2
+up waypoint.8
+expect selected waypoint.1
+expect absent waypoint.7
+wheel waypoint.2 1
+expect absent waypoint.1
+expect visible waypoint.7
+tap waypoint.8
+key down
+expect focus waypoint.11
+expect selected waypoint.8
+key accept
+expect selected waypoint.11
+expect absent waypoint.5
+size 420x860
+expect selected waypoint.11
+key up
+key up
+expect focus waypoint.5
+wheel waypoint.5 -2
+expect visible waypoint.1
+expect absent waypoint.7

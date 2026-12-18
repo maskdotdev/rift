@@ -39,7 +39,8 @@ selection and combat state stay put. Restore the original text to change it back
 ./rift dev --project ../waystone
 ```
 
-This creates a small isometric travel scene in a fresh folder. Edit `app.cpp`
+This creates a small isometric travel scene in a fresh folder. Scroll or drag
+through twelve destinations, choose one and travel to it. Edit `app.cpp`
 and save, then run `./rift check --project ../waystone`. Keep game source,
 assets and tests together. Only outputs go in `out/`. [Project guide](docs/project.md).
 

@@ -1,6 +1,7 @@
 #include "atlas.hpp"
 #include "project.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <rift/widgets.hpp>
 
 namespace project {
@@ -13,9 +14,16 @@ struct Destination {
     const char* name;
     Point tile;
 };
-constexpr Destination stops[]{{"waypoint.1", "Harbor", {1, 5}},
-                              {"waypoint.2", "Summit", {2, 1}},
-                              {"waypoint.3", "Grove", {5, 3}}};
+constexpr Destination stops[]{{"waypoint.1", "Harbor", {1, 5}},  {"waypoint.2", "Summit", {2, 1}},
+                              {"waypoint.3", "Grove", {5, 3}},   {"waypoint.4", "Shrine", {3, 6}},
+                              {"waypoint.5", "Quarry", {1, 3}},  {"waypoint.6", "Reef", {6, 1}},
+                              {"waypoint.7", "Lookout", {0, 1}}, {"waypoint.8", "Foundry", {3, 3}},
+                              {"waypoint.9", "Falls", {5, 5}},   {"waypoint.10", "Grotto", {4, 0}},
+                              {"waypoint.11", "Beacon", {6, 4}}, {"waypoint.12", "Meadow", {3, 4}}};
+constexpr uint32_t count = std::size(stops);
+Grid destinations(Point center, double offset) {
+    return {centered(center, 350, 104), count, 3, 48, 8, offset};
+}
 void diamond(Ui& u, Point p, float x, float y, Color c) {
     u.polygon({{{p.x, p.y - y}, {p.x + x, p.y}, {p.x, p.y + y}, {p.x - x, p.y}}}, c, c);
 }
@@ -33,8 +41,9 @@ void island(Ui& u, Point center, Point cursor, uint32_t selected) {
     }
     for (size_t i = 0; i < std::size(stops); ++i) {
         const auto p = map.project(stops[i].tile);
-        diamond(u, p, 20, 10, selected == i ? amber : mint);
-        diamond(u, p, 15, 7, rgb(0x19343b));
+        const float size = selected == i ? 20.f : 9.f;
+        diamond(u, p, size, size * .5f, selected == i ? amber : mint);
+        diamond(u, p, size - 6, (size - 6) * .5f, rgb(0x19343b));
     }
     const auto at = map.project(cursor);
     u.line(at, {at.x, at.y - 28}, 2, amber);
@@ -44,45 +53,103 @@ void island(Ui& u, Point center, Point cursor, uint32_t selected) {
 } // namespace
 
 Viewport viewport(int w, int h, Insets edges, float) {
-    const float scale = std::min((float(w) - edges.left - edges.right) / 420,
-                                 (float(h) - edges.top - edges.bottom) / 520);
+    const auto width = float(w) - edges.left - edges.right;
+    const auto height = float(h) - edges.top - edges.bottom;
+    const bool wide = width >= height * 1.35f;
+    const float scale = std::min(width / (wide ? 840 : 420), height / (wide ? 408 : 580));
     return Viewport::fit(w, h, edges, scale);
 }
 
 Error App::render(Viewport v) {
-    return compose(ui, v, 1, atlas::white, [&] {
-        const Point c = v.safe.center();
-        ui.gradient(v.screen, rgb(0x0c202b), rgb(0x081219));
-        label(ui, atlas::body, "WAYSTONE", centered({c.x, c.y - 208}, 360, 40),
-              {28, amber, Align::center, 5});
-        label(ui, atlas::body, "Choose a destination", centered({c.x, c.y - 171}, 360, 28),
-              {18, mint, Align::center});
-        const auto a = stops[origin].tile, b = stops[selected].tile;
-        const float t = remaining ? 1 - float(remaining) / duration : 0;
-        const float f = t * t * (3 - 2 * t);
-        island(ui, {c.x, c.y - 35}, {a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f}, selected);
-        std::array<Rect, 3> cells{};
-        constexpr std::array tracks{Track::grow(), Track::grow(), Track::grow()};
-        if (!split(centered({c.x, c.y + 109}, 360, 48), Axis::horizontal, 8, tracks, cells)) {
-            return ui.reject(Error::layout);
+    const Point c = v.safe.center();
+    const bool wide = v.safe.w >= v.safe.h * 1.35f;
+    const Point map = wide ? Point{c.x - 206, c.y + 38} : Point{c.x, c.y - 71};
+    const Point menu = wide ? Point{c.x + 206, c.y - 16} : Point{c.x, c.y + 110};
+    grid = destinations({menu.x - 5, menu.y}, grid.offset);
+    const auto result = compose(
+        ui, v, 1, atlas::white,
+        [&] {
+            ui.gradient(v.screen, rgb(0x0c202b), rgb(0x081219));
+            label(ui, atlas::body, "WAYSTONE", centered({map.x, map.y - 171}, 360, 40),
+                  {28, amber, Align::center, 5});
+            label(ui, atlas::body, "Choose a destination",
+                  centered(wide ? Point{menu.x, menu.y - 92} : Point{map.x, map.y - 134}, 360, 28),
+                  {18, mint, Align::center});
+            const auto a = stops[origin].tile, b = stops[selected].tile;
+            const float t = remaining ? 1 - float(remaining) / duration : 0;
+            const float f = t * t * (3 - 2 * t);
+            island(ui, map, {a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f}, selected);
+            {
+                Clip clip(ui, grid.viewport);
+                const auto visible = grid.visible();
+                for (auto i = visible.first; i < visible.end; ++i) {
+                    widgets::button(ui, atlas::body, grid.cell(i), stops[i].id, stops[i].name, {},
+                                    !remaining, i == selected, Role::item);
+                }
+            }
+            const auto rail = Rect{grid.viewport.right() + 6, grid.viewport.y, 4, grid.viewport.h};
+            ui.fill(rail, rgb(0x203840));
+            const auto thumb = rail.h * rail.h / float(grid.max_offset() + rail.h);
+            const auto progress = grid.max_offset() > 0 ? float(grid.offset / grid.max_offset()) : 0.f;
+            ui.fill({rail.x, rail.y + progress * (rail.h - thumb), rail.w, thumb}, mint);
+            widgets::ButtonStyle style;
+            style.surface = rgb(0x146457);
+            style.border = mint;
+            const auto travel = centered({menu.x, menu.y + 101}, 360, 54);
+            char title[64];
+            const char* verb = remaining            ? "Traveling to"
+                               : origin == selected ? "Arrived at"
+                                                    : "Travel to";
+            std::snprintf(title, sizeof title, "%s %s", verb, stops[selected].name);
+            widgets::button(ui, atlas::body, travel, "travel", title, style,
+                            !remaining && origin != selected);
+            if (remaining) {
+                widgets::meter(ui, {travel.x, travel.bottom() + 6, travel.w, 7}, t, 1, {mint, mint});
+            }
+        },
+        request_focus ? request_focus : "");
+    if (result == Error::ok) {
+        request_focus = nullptr;
+    }
+    return result;
+}
+bool App::intercept(Event event) {
+    if (remaining) {
+        return false;
+    }
+    if (ui.scroll(grid, event)) {
+        return true;
+    }
+    // Reveal a destination before requesting focus so the controller can reach
+    // rows that did not have any controls in the old viewport.
+    int delta = 0;
+    switch (event.kind) {
+    case EventKind::above:
+        delta = -int(grid.columns);
+        break;
+    case EventKind::below:
+        delta = int(grid.columns);
+        break;
+    case EventKind::previous:
+        delta = -1;
+        break;
+    case EventKind::next:
+        delta = 1;
+        break;
+    default:
+        return false;
+    }
+    const auto focused = ui.focused();
+    for (int i = 0; i < int(count); ++i) {
+        if (focused.view() == stops[i].id && i + delta >= 0 && i + delta < int(count)) {
+            const uint32_t next = uint32_t(i + delta);
+            if (grid.reveal(next)) {
+                request_focus = stops[next].id;
+                return true;
+            }
         }
-        for (size_t i = 0; i < cells.size(); ++i) {
-            widgets::button(ui, atlas::body, cells[i], stops[i].id, stops[i].name, {}, !remaining,
-                            i == selected, Role::tab);
-        }
-        widgets::ButtonStyle style;
-        style.surface = rgb(0x146457);
-        style.border = mint;
-        const auto travel = centered({c.x, c.y + 176}, 360, 54);
-        widgets::button(ui, atlas::body, travel, "travel",
-                        remaining            ? "Traveling"
-                        : origin == selected ? "Arrived"
-                                             : "Travel",
-                        style, !remaining && origin != selected);
-        if (remaining) {
-            widgets::meter(ui, {travel.x, travel.bottom() + 6, travel.w, 7}, t, 1, {mint, mint});
-        }
-    });
+    }
+    return false;
 }
 void App::intent(Name key) {
     if (remaining) {
@@ -110,11 +177,20 @@ void App::save(reload::Writer& out) const {
     out.write(origin);
     out.write(selected);
     out.write(remaining);
+    out.write(uint32_t(grid.offset * 64 + .5));
 }
 bool App::restore(reload::Reader& in) {
-    origin = in.read(2);
-    selected = in.read(2);
-    remaining = in.read(duration);
-    return in.done();
+    const auto from = in.read(count - 1);
+    const auto destination = in.read(count - 1);
+    const auto time = in.read(duration);
+    const auto offset = in.read(uint32_t(destinations({}, 0).max_offset() * 64));
+    if (!in.done() || (from == destination && time)) {
+        return false;
+    }
+    origin = from;
+    selected = destination;
+    remaining = time;
+    grid.offset = double(offset) / 64;
+    return true;
 }
 } // namespace project

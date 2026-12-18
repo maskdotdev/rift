@@ -13,14 +13,17 @@ class App final {
     rift::Ui ui;
     [[nodiscard]] rift::Error render(rift::Viewport view);
     void intent(rift::Name name);
+    bool intercept(rift::Event event);
     void advance(uint32_t ms);
     bool animating() const { return remaining > 0; }
 
-    static constexpr uint32_t state_schema = 1;
+    static constexpr uint32_t state_schema = 2;
     void save(rift::reload::Writer& out) const;
     bool restore(rift::reload::Reader& in);
 
   private:
     uint32_t selected = 0, origin = 2, remaining = 0;
+    rift::Grid grid{};
+    const char* request_focus = nullptr;
 };
 } // namespace project

@@ -79,6 +79,9 @@ bool check(const Probe& p, Str property, Str value) {
     if (property == "disabled") {
         return !c->enabled;
     }
+    if (property == "actionable") {
+        return !app.ui.pointer_active() && app.ui.view().actionable(*c);
+    }
     if (property == "selected") {
         return c->selected;
     }
@@ -108,10 +111,19 @@ bool step(Probe& p, Str line) {
     if (op == "expect") {
         return !extra.empty() && check(p, arg, extra);
     }
+    auto& app = p.app;
+    if (op == "wheel") {
+        int rows;
+        const auto* control = app.ui.view().find(arg);
+        if (!control || !dimension(extra, rows, -4096, 4096) || rows == 0) {
+            return false;
+        }
+        return p.client.input({EventKind::wheel, control->bounds.center(), 0, 0, float(rows)}) &&
+               p.refresh();
+    }
     if (!extra.empty()) {
         return false;
     }
-    auto& app = p.app;
     if (op == "tap") {
         const auto result = agent::tap(app.ui, arg);
         if (result.status != agent::Status::activated) {
@@ -149,6 +161,9 @@ bool step(Probe& p, Str line) {
             return false;
         }
     } else if (op == "key") {
+        if (arg == "menu" || arg == "back") {
+            return p.client.shortcut(arg == "menu" ? Shortcut::menu : Shortcut::back) && p.refresh();
+        }
         struct Pair {
             Str name;
             EventKind kind;

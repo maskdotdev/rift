@@ -45,6 +45,7 @@ python3 -m venv .work/browser
 ./rift export web
 .work/browser/bin/python tools/web_smoke.py
 .work/browser/bin/python tests/browser_reload.py
+.work/browser/bin/python tests/browser_starter.py
 .work/browser/bin/python tests/multi_reload.py --ios-sim "$SIMULATOR_UDID" \
     --android emulator-5554 --evidence out/shots/all-live
 ```
