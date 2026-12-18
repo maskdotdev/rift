@@ -8,6 +8,8 @@ def workspace = file('../..')
 def sdl = providers.gradleProperty('sdlSource').getOrElse(new File(workspace, '.work/vendor/SDL3-3.4.20').path)
 def projectDirRift = file(providers.gradleProperty('riftProject').getOrElse(new File(workspace, 'examples/ruins').path))
 def config = new groovy.json.JsonSlurper().parse(new File(projectDirRift, 'rift.json'))
+def live = providers.gradleProperty('riftLive').getOrElse('false') == 'true'
+def liveAbi = providers.gradleProperty('riftAbi').getOrElse('arm64-v8a')
 def targetDir = new File(providers.gradleProperty('riftOut').getOrElse(new File(workspace, 'out').path), 'android')
 layout.buildDirectory.set(targetDir)
 def assetsTask = tasks.register('riftAssets', Sync) {
@@ -23,8 +25,8 @@ android {
     compileSdk 36
     ndkVersion '29.0.14206865'
     defaultConfig {
-        applicationId config.id
-        manifestPlaceholders = [riftTitle: config.title]
+        applicationId live ? config.id + '.riftlive' : config.id
+        manifestPlaceholders = [riftTitle: live ? config.title + ' Live' : config.title]
         minSdk 26
         targetSdk 36
         versionCode 1
@@ -33,15 +35,21 @@ android {
             cmake {
                 arguments '-DRIFT_SDL_SOURCE=' + sdl, '-DRIFT_PROJECT_DIR=' + projectDirRift.path, '-DRIFT_SDL=ON', '-DRIFT_EXAMPLES=ON',
                           '-DRIFT_TESTS=OFF', '-DANDROID_STL=c++_static'
-                abiFilters 'arm64-v8a', 'x86_64'
-                targets 'rift_demo', 'SDL3-shared'
+                arguments '-DRIFT_LIVE=' + (live ? 'ON' : 'OFF')
+                if (live) {
+                    abiFilters liveAbi
+                    targets 'rift_live', 'SDL3-shared'
+                } else {
+                    abiFilters 'arm64-v8a', 'x86_64'
+                    targets 'rift_demo', 'SDL3-shared'
+                }
             }
         }
     }
     sourceSets {
         main {
             java.srcDir new File(sdl, 'android-project/app/src/main/java')
-            assets.srcDir new File(targetDir, 'rift-data')
+            if (!live) assets.srcDir new File(targetDir, 'rift-data')
         }
     }
     externalNativeBuild {
@@ -52,4 +60,4 @@ android {
         }
     }
 }
-tasks.named('preBuild').configure { dependsOn assetsTask }
+if (!live) tasks.named('preBuild').configure { dependsOn assetsTask }

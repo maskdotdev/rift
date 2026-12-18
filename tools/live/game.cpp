@@ -1,4 +1,7 @@
 #include "game.hpp"
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+#include "mobile.hpp"
+#endif
 #include <charconv>
 #include <cstdio>
 #include <cstring>
@@ -6,8 +9,19 @@
 
 namespace rift::live {
 namespace {
+// SDL gives relative paths a platform-specific meaning on phones. All mobile
+// operations use the same absolute root, including textures and atomic renames.
+char root[1024] = "./";
+struct Path {
+    char text[sizeof root + 96];
+    template <size_t n> explicit Path(const char (&suffix)[n]) {
+        static_assert(n <= 96);
+        std::snprintf(text, sizeof text, "%s%s", root, suffix);
+    }
+};
+
 uint32_t published() {
-    FILE* input = std::fopen("current", "rb");
+    FILE* input = std::fopen(Path("current").text, "rb");
     if (!input) {
         return 0;
     }
@@ -22,15 +36,15 @@ uint32_t published() {
     return generation;
 }
 
-bool finish(FILE* file, const char* temporary, const char* path) {
+bool finish(FILE* file, const Path& temporary, const Path& path) {
     const bool success = std::ferror(file) == 0;
-    return std::fclose(file) == 0 && success && SDL_RenamePath(temporary, path);
+    return std::fclose(file) == 0 && success && SDL_RenamePath(temporary.text, path.text);
 }
 
 void report(uint32_t attempted, uint32_t active) {
-    if (FILE* out = std::fopen("status.tmp", "wb")) {
+    if (FILE* out = std::fopen(Path("status.tmp").text, "wb")) {
         std::fprintf(out, "{\"attempt\":%u,\"active\":%u}", attempted, active);
-        if (!finish(out, "status.tmp", "status.json")) {
+        if (!finish(out, Path("status.tmp"), Path("status.json"))) {
             SDL_Log("Rift: failed to write live status");
         }
     }
@@ -73,8 +87,8 @@ Module::~Module() {
 
 bool Module::open(uint32_t generation) {
     char path[80];
-    std::snprintf(path, sizeof path, "./rev-%u/game.riftmod", generation);
-    object_ = SDL_LoadObject(path);
+    std::snprintf(path, sizeof path, "rev-%u/game.riftmod", generation);
+    object_ = SDL_LoadObject(Path(path).text);
     if (!object_) {
         return false;
     }
@@ -103,10 +117,15 @@ void Module::swap(Module& other) {
 bool Module::textures(sdl::Textures& target, SDL_Renderer* renderer) const {
     char path[80];
     std::snprintf(path, sizeof path, "rev-%u/assets/", generation_);
-    return target.load(renderer, path, pages());
+    return target.load(renderer, Path(path).text, pages());
 }
 
 bool Control::start(Module& game) {
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+    if (!session_root(root)) {
+        return false;
+    }
+#endif
     attempted_ = published();
     if (!attempted_ || !game.open(attempted_)) {
         return false;
@@ -167,14 +186,14 @@ bool Control::poll(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter
         redraw = true;
     }
 
-    FILE* in = std::fopen("request", "rb");
+    FILE* in = std::fopen(Path("request").text, "rb");
     if (!in) {
         return redraw;
     }
     char op[16]{}, arg[64]{};
     const int fields = std::fscanf(in, "%32[0-9a-f] %15s %63s", request_.data(), op, arg);
     std::fclose(in);
-    SDL_RemovePath("request");
+    SDL_RemovePath(Path("request").text);
     if (fields < 2 || std::strlen(request_.data()) != 32) {
         request_.fill(0);
         return redraw;
@@ -197,18 +216,18 @@ void Control::answer(Module& game, SDL_Renderer* renderer, float scale) {
     }
     if (capture_) {
         SDL_Surface* frame = SDL_RenderReadPixels(renderer, nullptr);
-        ok_ =
-            frame && SDL_SavePNG(frame, "capture.tmp") && SDL_RenamePath("capture.tmp", "capture.png");
+        ok_ = frame && SDL_SavePNG(frame, Path("capture.tmp").text) &&
+              SDL_RenamePath(Path("capture.tmp").text, Path("capture.png").text);
         if (frame) {
             SDL_DestroySurface(frame);
         }
     }
     const auto* json = game.inspect(scale);
-    if (FILE* result = std::fopen("reply.tmp", "wb")) {
+    if (FILE* result = std::fopen(Path("reply.tmp").text, "wb")) {
         std::fprintf(result, "{\"request\":\"%s\",\"ok\":%s,\"active\":%u,\"attempt\":%u,\"state\":%s}",
                      request_.data(), ok_ && json ? "true" : "false", game.generation(), attempted_,
                      json ? json : "null");
-        if (!finish(result, "reply.tmp", "reply.json")) {
+        if (!finish(result, Path("reply.tmp"), Path("reply.json"))) {
             SDL_Log("Rift: failed to write live reply");
         }
     }

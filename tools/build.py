@@ -209,7 +209,7 @@ def web_env():
     return env, Path(emcc).resolve().parent / "cmake/Modules/Platform/Emscripten.cmake"
 
 
-def android(out):
+def android_env():
     env = os.environ.copy()
     if HOST == "macos":
         jbr = "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -218,6 +218,12 @@ def android(out):
         env.setdefault("ANDROID_HOME", str(Path.home() / "Library/Android/sdk"))
     if not (env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")):
         raise Unavailable("set ANDROID_HOME to the Android SDK directory")
+    return env
+
+
+def android_apk(*, live_abi=None):
+    env = android_env()
+    folder = OUT / "live/android-host" if live_abi else OUT
     gradle = env.get("RIFT_GRADLE")
     if not gradle:
         glob = "gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle" + (
@@ -236,13 +242,13 @@ def android(out):
             "--max-workers=4",
             "-PsdlSource=" + str(sdl_source()),
             "-PriftProject=" + str(PROJECT),
-            "-PriftOut=" + str(OUT),
+            "-PriftOut=" + str(folder),
+            *(["-PriftLive=true", "-PriftAbi=" + live_abi] if live_abi else []),
             "assembleDebug",
         ],
         env=env,
     )
-    path = OUT / "android/outputs/apk/debug/RiftRuins-debug.apk"
-    return Path(shutil.copy2(path, out / "Rift-debug.apk"))
+    return folder / "android/outputs/apk/debug/RiftRuins-debug.apk"
 
 
 def zig_path():
@@ -312,7 +318,7 @@ def stage(target, toolchain, out):
         run(["cmake", "--install", root, "--prefix", out])
         return out
     if target == "android":
-        return android(out)
+        return Path(shutil.copy2(android_apk(), out / "Rift-debug.apk"))
     if target == "windows" and HOST != "windows" and not toolchain:
         return windows_cross(out)
     opts, env = {}, None
