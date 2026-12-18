@@ -7,6 +7,8 @@ Do not expose private platform SDK material in this tree.
 * Read docs/design.md before changing a contract. Write the failure case first.
 * Use ./rift check for a clean build, invariant tests and scenario replays.
   Use ./rift inspect, ./rift replay, ./rift capture and ./rift bench for evidence.
+  After editing a running preview, use ./rift live sync or await rift.sync()
+  in the browser before checking the new frame. See docs/agents.md.
 * A frame is a transaction. Validate before writing. Never publish partial geometry
   or semantic targets. Fail closed on input loss, focus changes and rejected frames.
 * No heap, recursion, exceptions, asynchronous IO or unbounded queues on the core

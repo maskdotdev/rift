@@ -19,14 +19,14 @@ submitted to a store or run on a console kit or physical phone.
 The core check builds two independent consumers, one against an installed
 SDK and one linking a complete game with its own host. It also checks project
 creation, simulated interrupted transfers, lost replies and bounded retries.
-The native suite
-adds SDL translation and lifecycle tests, a virtual controller including
-axis motion, button events and disconnection, combat and inventory traces,
-state serialization, a fault simulation and allocation-checked workloads.
+The native suite adds SDL event and lifecycle checks, combat and inventory
+traces, state serialization, a fault simulation and allocation checks.
+A virtual controller tests axis motion, button events and disconnection.
 Sanitizers use a separate debug configuration with ASan and UBSan.
 
-The live check deliberately compiles a broken file and damages a PNG
-in a disposable copy. Expected compiler diagnostics appear on stderr.
+The live check issues `live sync` immediately after each save, including
+a deliberate compile error and a damaged PNG in a disposable copy.
+Expected compiler diagnostics appear on stderr.
 Success requires the original process to keep responding through failed
 revisions and play the repaired game. It also tests focus, state, an invalid
 restored layout and a failed first boot. Use a real video driver.
@@ -66,28 +66,30 @@ python3 -m venv .work/browser
 
 ## Performance baseline
 
-Measured locally on 18 December 2026 with source `e939ae9`, an Apple M5 Pro,
+Measured locally on 18 December 2026 with source `213b7cb`, an Apple M5 Pro,
 macOS 26.7.2 arm64, Apple Clang 21.0.0, the Release profile and SDL 3.4.20.
 Times below are microseconds. Other hardware, power modes, thermal conditions,
 drivers and background work can change the results.
 
 | CPU workload, 5,000 samples | p50 | p95 | p99 | Last frame batches |
 | --- | ---: | ---: | ---: | ---: |
-| Combat with changing effect time | 5.92 | 6.25 | 7.38 | 2 |
-| Phone inventory with changing selection | 10.71 | 11.42 | 12.96 | 4 |
-| One million records, at most 160 visible cells | 22.33 | 24.08 | 25.75 | 1 |
-| Sort and emit 4,096 sprites | 97.13 | 101.96 | 104.67 | 1 |
+| Combat with changing Ember effect time | 6.96 | 8.42 | 8.83 | 2 |
+| Phone inventory with changing selection | 11.58 | 11.71 | 12.92 | 4 |
+| One million records, at most 160 visible cells | 22.88 | 25.21 | 26.96 | 1 |
+| Sort and emit 4,096 sprites | 101.88 | 105.58 | 111.33 | 1 |
+| Sort, rotate and emit 4,096 sprites | 163.58 | 169.58 | 174.42 | 1 |
 
-[CPU output](evidence/bench.json) measures frame construction only. The
-tests count ordinary global C++ `new` and `new[]` calls after setup. Each
+[CPU output](evidence/bench.json) measures frame construction only, with
+256 warmup iterations per workload. The tests count ordinary global C++
+`new` and `new[]` calls after setup, including during warmup. Each
 workload recorded zero. This does not account for every allocator or driver.
-One `Ui` occupies 1,637,048 bytes including both banks. A `Scene` occupies
-262,160 bytes. Textures, host staging, application state, optional inspection
+One `Ui` occupies 1,637,064 bytes including both banks. A `Scene` occupies
+294,928 bytes. Textures, host staging, application state, optional inspection
 and temporary hot-reload candidates are additional.
 
 [Metal output](evidence/render-bench.json) covers 500 serialized inventory
 frames at 1280×720 after 50 warmup frames. The last used 839 quads and four
-draws. Total p99 was 526.17 µs including UI construction, submission, flush
+draws. Total p99 was 422.29 µs including UI construction, submission, flush
 and a one-pixel readback. The offscreen test excludes swapchain presentation,
 vsync, display scanout and input latency. Use target hardware to set budgets.
 
@@ -100,12 +102,18 @@ all possible event sequences safe.
 
 ## Target evidence and remaining work
 
+A clean `git archive` of `213b7cb` passed the core and native suites, a
+victory replay and a newly scaffolded project's checks. The opening PNG
+matched the working checkout. Both packaged mobile examples also completed
+the encounter using touch. The Android run resumed at the chest after
+backgrounding and kept the reward on rotation.
+
 | Surface | Checked locally | Still requires qualification |
 | --- | --- | --- |
 | macOS | Universal app, local signature, arm64 and Rosetta launches, Metal captures, real hot reload | Distribution signing, notarization and sustained physical controller sessions |
 | Web | WebAssembly in Chromium with software WebGL 2, keyboard, touch, resize, victory flow and same-page reload recovery | Safari, Firefox, low-memory phones and physical mobile GPUs |
-| iOS | Device and Simulator packages, iPhone 17 Pro Simulator portrait play, inventory, combat and live module replacement | Provisioning, device launch, device performance and store review |
-| Android | Debug APK and unsigned release AAB, both CPU architectures and ELF alignment. Arm64 emulator play, equipment, resume, rotation and live module replacement | Real devices, x86-64 execution, distribution signing and store review |
+| iOS | Device and Simulator packages, iPhone 17 Pro Simulator on iOS 26.5, touch inventory, victory, restart and live module replacement | Provisioning, device launch, device performance and store review |
+| Android | Debug APK and unsigned release AAB, both CPU architectures and ELF alignment. Android 16 arm64 emulator, equipment, victory, resume, rotation, restart and live module replacement | Real devices, x86-64 execution, distribution signing and store review |
 | Linux | x86-64 ELF in a networkless Linux guest with QEMU user emulation and software rendering | Native desktop window, X11 input, graphics drivers and broader distribution coverage |
 | Windows | x86-64 build run through Wine in the emulated guest with software rendering | Native Windows, hardware graphics, input and installer |
 | Consoles | Portable host contract tested without SDL | Licensed SDK builds, platform integrations, devkits and certification |
@@ -113,11 +121,21 @@ all possible event sequences safe.
 The Linux and Windows checks run the packaged executable with `--snapshot`
 using SDL's dummy video and software render drivers. Their 1280×720 opening
 PNGs matched the desktop software capture byte for byte. That comparison
-covers the opening frame, not a complete platform playtest.
+covers only the opening frame.
 
 The [five-preview test](../tests/multi_reload.py) makes a single C++ label
-change with distinct active game states. The desktop, headless software host,
-iOS Simulator and Android emulator retained their processes. The browser
-retained its document. The headless host stayed 125 ms into its Frost effect.
+change with distinct active game states. It waits for each preview using
+`live sync` or `rift.sync()` and inspects the result. The desktop, headless
+software host, iOS Simulator and Android emulator retained their processes.
+The browser retained its document. The headless host stayed 125 ms into
+its Frost effect.
 The [phone](evidence/reloaded-phone.jpg) and [landscape](evidence/reloaded-wide.jpg)
 screenshots show the changed name with different retained combat state.
+
+In the [recorded run](evidence/reload.json), each state lists the page,
+hero health, enemy health, turn count, energy and ward flag, in that order.
+Native edit times ranged from 3.53 to 4.86 seconds while all five builds
+ran concurrently. This measures from the watcher noticing the change to
+reading the presentation acknowledgement. It includes debounce, compilation,
+transfer and validation. The browser confirmed the handoff separately.
+One parallel run does not establish a typical or worst-case reload time.

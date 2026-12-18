@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "states": {
+    "web": [
+      "pack",
+      86,
+      180,
+      0,
+      68,
+      true
+    ],
+    "desktop": [
+      "pack",
+      86,
+      180,
+      0,
+      68,
+      false
+    ],
+    "headless": [
+      "pack",
+      81,
+      152,
+      1,
+      52,
+      false
+    ],
+    "ios-sim": [
+      "pack",
+      71,
+      138,
+      1,
+      44,
+      false
+    ],
+    "android": [
+      "pack",
+      71,
+      158,
+      1,
+      80,
+      false
+    ]
+  },
+  "native_elapsed_ms": {
+    "desktop": 3531,
+    "headless": 3766,
+    "ios-sim": 4353,
+    "android": 4861
+  },
+  "ok": true
+}
