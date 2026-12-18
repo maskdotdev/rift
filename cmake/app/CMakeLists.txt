@@ -59,7 +59,8 @@ if(RIFT_SDL AND NOT RIFT_LIVE)
     endif()
   endif()
   rift_target(rift_demo)
-  target_compile_definitions(rift_demo PRIVATE RIFT_TITLE="${RIFT_TITLE}" RIFT_APP_ID="${RIFT_APP_ID}")
+  target_compile_definitions(rift_demo PRIVATE RIFT_TITLE="${RIFT_TITLE}" RIFT_APP_ID="${RIFT_APP_ID}"
+    RIFT_APP_VERSION="${RIFT_APP_VERSION}")
   target_link_libraries(rift_demo PRIVATE rift_project rift_sdl)
 endif()
 
@@ -127,7 +128,8 @@ if(RIFT_LIVE)
   endif()
   rift_target(rift_live)
   target_include_directories(rift_live PRIVATE "${PROJECT_SOURCE_DIR}/tools")
-  target_compile_definitions(rift_live PRIVATE RIFT_LIVE "RIFT_TITLE=\"${RIFT_TITLE} (Live)\"" RIFT_APP_ID="${RIFT_APP_ID}")
+  target_compile_definitions(rift_live PRIVATE RIFT_LIVE "RIFT_TITLE=\"${RIFT_TITLE} (Live)\""
+    RIFT_APP_ID="${RIFT_APP_ID}" RIFT_APP_VERSION="${RIFT_APP_VERSION}")
   target_link_libraries(rift_live PRIVATE rift_sdl)
   if(WIN32 AND NOT RIFT_SDL_SOURCE)
     add_custom_command(TARGET rift_live POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different

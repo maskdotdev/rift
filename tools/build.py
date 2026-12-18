@@ -237,10 +237,8 @@ def android_env():
     return env
 
 
-def android_build(*, live_abi=None):
-    env = android_env()
-    folder = OUT / "live/android-host" if live_abi else OUT
-    gradle = env.get("RIFT_GRADLE")
+def android_gradle():
+    gradle = os.environ.get("RIFT_GRADLE")
     if not gradle:
         glob = "gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle" + (
             ".bat" if HOST == "windows" else ""
@@ -249,9 +247,15 @@ def android_build(*, live_abi=None):
         gradle = cached or shutil.which("gradle")
     if not gradle:
         raise Unavailable("set RIFT_GRADLE to Gradle 8.14.3")
+    return str(gradle)
+
+
+def android_build(*, live_abi=None):
+    env = android_env()
+    folder = OUT / "live/android-host" if live_abi else OUT
     run(
         [
-            gradle,
+            android_gradle(),
             "-p",
             ROOT / "hosts/android",
             "--no-daemon",
@@ -307,6 +311,7 @@ def windows_cross(dest):
             PROJECT,
             '-DRIFT_TITLE="' + config["title"] + '"',
             '-DRIFT_APP_ID="' + config["id"] + '"',
+            '-DRIFT_APP_VERSION="' + config["version"] + '"',
             "-isystem",
             sdk / "include",
             *sources,
@@ -423,6 +428,10 @@ def verify(target, host=None):
         or not info["files"]
     ):
         raise ValueError(f"invalid package manifest for {target}")
+    if target != "sdk":
+        app = info.get("app")
+        if not isinstance(app, dict) or app.get("id") != manifest(PROJECT)["id"]:
+            raise ValueError("package project ID differs from the selected project")
     ports.entry(root, info.get("entry"))
     expected = info["files"]
     actual = file_index(root)
@@ -441,6 +450,7 @@ def verify(target, host=None):
         "files": len(actual),
         "bytes": sum(f["bytes"] for f in actual.values()),
         "verified": True,
+        **({"app": info["app"]} if target != "sdk" else {}),
     }
 
 
@@ -489,11 +499,23 @@ def export(target, toolchain=None, host=None):
 
 
 def doctor():
-    tools = ("cmake", "ninja", "clang++", "g++", "emcc", "xcodebuild", "adb", "gradle", "zig")
+    tools = ("cmake", "ninja", "clang++", "g++", "xcodebuild", "adb", "ffmpeg", "ffprobe")
+    programs = {key: shutil.which(key) for key in tools}
+
+    # Use the exporter's own discovery rules, including local SDK and wrapper caches.
+    def emcc():
+        env, _ = web_env()
+        return shutil.which("emcc", path=env["PATH"])
+
+    for name, find in (("zig", zig_path), ("gradle", android_gradle), ("emcc", emcc)):
+        try:
+            programs[name] = shutil.which(str(find()))
+        except Unavailable:
+            programs[name] = None
     return {
         "host": HOST,
         "architecture": platform.machine(),
-        "programs": {k: shutil.which(k) for k in tools},
+        "programs": programs,
         "system_sdl": system_sdl(),
         "sdl_source_version": SDL,
         "local_emsdk": (WORK / "tools/emsdk/upstream/emscripten/emcc").is_file(),

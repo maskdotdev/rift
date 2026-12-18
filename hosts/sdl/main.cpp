@@ -305,7 +305,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* rift_inspect() {
 #endif
 
 SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
-    SDL_SetAppMetadata(RIFT_TITLE, "0.1.0", RIFT_APP_ID);
+    SDL_SetAppMetadata(RIFT_TITLE, RIFT_APP_VERSION, RIFT_APP_ID);
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");

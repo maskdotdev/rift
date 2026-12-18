@@ -1,14 +1,15 @@
 # Targets and distribution
 
-Run `./rift doctor` to see the host, architecture and tools on PATH. Run
-`./rift export TARGET`, then `./rift verify TARGET`. Both accept `--project DIR`
-for a game. The SDK is independent of the selected game.
+Run `./rift doctor` to see the host, architecture and detected tools,
+including local toolchain caches. Run `./rift export TARGET`, then
+`./rift verify TARGET`. Both accept `--project DIR` for a game. The SDK is independent of the selected game.
 
 The CLI builds into `out/` below the checkout for the default example or
 below the selected project. It stages each result, inventories sizes and
 SHA-256 digests and replaces `out/packages/TARGET` only after packaging.
-Verification compares the directory to its local manifest and checks the
-Mac code signature on macOS. The manifest detects accidental drift. It is
+Verification compares the directory to its local manifest, compares the game
+ID with the selected project and checks the Mac code signature on macOS.
+It reports the packaged version and build even after the source has changed. The manifest detects accidental drift. It is
 unsigned and provides no publisher authentication. Keep your edits in source
 folders, never in a generated package.
 

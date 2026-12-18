@@ -35,6 +35,10 @@ def check(work):
     print(json.dumps(report))
     before = rift("verify", *args)
     assert before["verified"] and before["files"] == 1
+    expected = json.loads((ROOT / "examples/ruins/rift.json").read_text(encoding="utf-8"))
+    assert before["app"] == expected
+    other = ROOT / "examples/starter"
+    assert b"project ID" in rift("verify", *args, "--project", other, status=2)
     # The command can supply output only if it also supplies a valid entry,
     # target and schema. No partial result can displace the previous package.
     start = """
