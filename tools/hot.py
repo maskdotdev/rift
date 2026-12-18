@@ -200,6 +200,7 @@ def watch(host, session, pid, original):
                     pid=pid,
                     active=current,
                     attempt=previous,
+                    reason=state["reason"],
                     elapsed_ms=round((time.monotonic() - start) * 1000),
                 )
                 # Unload acknowledgement comes before cleanup. Never remove a

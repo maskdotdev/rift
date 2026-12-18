@@ -49,13 +49,15 @@ class Control final {
     // may replace the live game. A request is answered after the next paint.
     bool poll(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter, sdl::Textures& textures,
               Display display, bool& switched);
-    void answer(Module& game, SDL_Renderer* renderer, float scale);
+    void capture(SDL_Renderer* renderer);
+    [[nodiscard]] bool presented(Module& game, float scale);
     bool quit = false;
 
   private:
     bool replace(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter, sdl::Textures& textures,
                  Display display);
-    uint32_t attempted_ = 0;
+    uint32_t attempted_ = 0, reported_ = 0;
+    const char* failure_ = "";
     uint64_t next_poll_ = 0;
     std::array<char, 33> request_{};
     bool capture_ = false, ok_ = false;

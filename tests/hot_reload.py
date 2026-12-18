@@ -91,7 +91,7 @@ def verify(folder, target):
         header.write_text(
             original.replace("state_schema = 1", "state_schema = 2"), encoding="utf-8"
         )
-        wait("rejected")
+        assert wait("rejected")["reason"] == "state"
         assert ring_label() == "Riftkeeper"
         header.write_text(original, encoding="utf-8")
         wait("reloaded")
@@ -108,7 +108,7 @@ def verify(folder, target):
             ),
             encoding="utf-8",
         )
-        wait("rejected")
+        assert wait("rejected")["reason"] == "frame"
         assert ring_label() == "Oathkeeper"
         code.write_text(old, encoding="utf-8")
         wait("reloaded")
@@ -116,7 +116,7 @@ def verify(folder, target):
         asset = project / "assets/court.png"
         png = asset.read_bytes()
         asset.write_bytes(b"corrupt")
-        wait("rejected")
+        assert wait("rejected")["reason"] == "texture"
         assert ring_label() == "Oathkeeper"
         asset.write_bytes(png)
         wait("reloaded")
@@ -124,6 +124,13 @@ def verify(folder, target):
         assert request("tap", "act.strike")["foe"] == 113
         request("quit")
         assert process.wait(timeout=10) == 0
+        if target == ["--hidden"]:
+            # A broken first texture must never advertise a ready session.
+            asset.write_bytes(b"corrupt")
+            invalid = subprocess.run(
+                [*RIFT, "dev", *target, *args], capture_output=True, timeout=30, check=False
+            )
+            assert invalid.returncode != 0 and b"started" not in invalid.stdout, invalid.stdout
         print(json.dumps({"schema": 1, "target": target[0], "same_process": True, "events": seen}))
     finally:
         if process.poll() is None:

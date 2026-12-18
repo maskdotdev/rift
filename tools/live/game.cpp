@@ -41,13 +41,13 @@ bool finish(FILE* file, const Path& temporary, const Path& path) {
     return std::fclose(file) == 0 && success && SDL_RenamePath(temporary.text, path.text);
 }
 
-void report(uint32_t attempted, uint32_t active) {
-    if (FILE* out = std::fopen(Path("status.tmp").text, "wb")) {
-        std::fprintf(out, "{\"attempt\":%u,\"active\":%u}", attempted, active);
-        if (!finish(out, Path("status.tmp"), Path("status.json"))) {
-            SDL_Log("Rift: failed to write live status");
-        }
+bool report(uint32_t attempted, uint32_t active, const char* reason) {
+    FILE* out = std::fopen(Path("status.tmp").text, "wb");
+    if (!out) {
+        return false;
     }
+    std::fprintf(out, "{\"attempt\":%u,\"active\":%u,\"reason\":\"%s\"}", attempted, active, reason);
+    return finish(out, Path("status.tmp"), Path("status.json"));
 }
 
 bool press(Module& game, std::string_view arg) {
@@ -130,37 +130,43 @@ bool Control::start(Module& game) {
     if (!attempted_ || !game.open(attempted_)) {
         return false;
     }
-    report(attempted_, game.generation());
     return true;
 }
 bool Control::replace(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter,
                       sdl::Textures& textures, Display display) {
     Module next;
     if (!next.open(attempted_)) {
+        failure_ = "module";
         return false;
     }
     reload::State transfer{};
     if (!game.save(transfer) || !next.restore(transfer)) {
+        failure_ = "state";
         return SDL_SetError("state schema or data rejected");
     }
     const auto v = next.viewport(display.width, display.height, display.edges, display.density);
     if (v.scale <= 0 || next.render(v) != Error::ok) {
+        failure_ = "frame";
         return SDL_SetError("candidate rejected its first frame");
     }
     if (game.ui().navigation() && next.ui().focus(game.ui().focused().view()) &&
         next.render(v) != Error::ok) {
+        failure_ = "focus";
         return SDL_SetError("candidate rejected restored focus");
     }
     sdl::Textures replacement;
     if (!next.textures(replacement, renderer)) {
+        failure_ = "texture";
         return false;
     }
     // Check actual geometry and page bindings on the back buffer before the
     // commit. The caller clears and paints the chosen game before presenting.
     if (!painter.draw(renderer, next.ui().view(), replacement.pages(), v.scale) ||
         !SDL_FlushRenderer(renderer)) {
+        failure_ = "renderer";
         return false;
     }
+    failure_ = "";
     game.swap(next);
     textures.swap(replacement);
     return true;
@@ -182,7 +188,6 @@ bool Control::poll(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rift: rejected revision %u, keeping %u. %s",
                          attempted_, game.generation(), SDL_GetError());
         }
-        report(attempted_, game.generation());
         redraw = true;
     }
 
@@ -210,11 +215,8 @@ bool Control::poll(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter
     return true;
 }
 
-void Control::answer(Module& game, SDL_Renderer* renderer, float scale) {
-    if (!request_[0]) {
-        return;
-    }
-    if (capture_) {
+void Control::capture(SDL_Renderer* renderer) {
+    if (request_[0] && capture_) {
         SDL_Surface* frame = SDL_RenderReadPixels(renderer, nullptr);
         ok_ = frame && SDL_SavePNG(frame, Path("capture.tmp").text) &&
               SDL_RenamePath(Path("capture.tmp").text, Path("capture.png").text);
@@ -222,15 +224,30 @@ void Control::answer(Module& game, SDL_Renderer* renderer, float scale) {
             SDL_DestroySurface(frame);
         }
     }
+}
+bool Control::presented(Module& game, float scale) {
+    // Initialization and GPU upload can still fail after opening the module.
+    if (reported_ != attempted_) {
+        if (!report(attempted_, game.generation(), failure_)) {
+            return SDL_SetError("failed to write live status");
+        }
+        reported_ = attempted_;
+    }
+    if (!request_[0]) {
+        return true;
+    }
     const auto* json = game.inspect(scale);
     if (FILE* result = std::fopen(Path("reply.tmp").text, "wb")) {
         std::fprintf(result, "{\"request\":\"%s\",\"ok\":%s,\"active\":%u,\"attempt\":%u,\"state\":%s}",
                      request_.data(), ok_ && json ? "true" : "false", game.generation(), attempted_,
                      json ? json : "null");
         if (!finish(result, Path("reply.tmp"), Path("reply.json"))) {
-            SDL_Log("Rift: failed to write live reply");
+            return SDL_SetError("failed to publish a live reply");
         }
+    } else {
+        return SDL_SetError("failed to open a live reply");
     }
     request_.fill(0);
+    return true;
 }
 } // namespace rift::live

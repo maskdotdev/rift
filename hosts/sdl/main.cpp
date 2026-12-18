@@ -243,13 +243,16 @@ bool Runtime::iterate() {
                 stats.draws);
     }
 #ifdef RIFT_LIVE
-    control.answer(game, renderer, port.scale);
+    control.capture(renderer);
 #endif
     if (!SDL_RenderPresent(renderer)) {
         return false;
     }
     dirty = false;
 #if defined(RIFT_LIVE)
+    if (!control.presented(game, port.scale)) {
+        return false;
+    }
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, game.animating() ? "120" : "20");
 #elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SDL_PLATFORM_IOS)
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, game.animating() ? "120" : "waitevent");
