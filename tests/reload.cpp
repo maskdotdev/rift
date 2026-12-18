@@ -39,6 +39,10 @@ int main() {
     reload::State roundtrip{};
     CHECK(reload::save(*next, roundtrip));
     CHECK(state == roundtrip);
+    // Returning from a restored modal should focus the button that opened it.
+    CHECK(next->back());
+    CHECK(next->render(port) == Error::ok);
+    CHECK(next->model.page == Page::field && next->ui.focused().view() == "pack.open");
     for (uint32_t n = 0; n < state.count; ++n) {
         auto damaged = state;
         damaged.count = n;

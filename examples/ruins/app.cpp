@@ -196,14 +196,15 @@ void App::intent(Name name) {
         return;
     }
     ui.cancel();
+    if (!pad) {
+        return;
+    }
     if (model.page == Page::pack) {
-        restore_ = ui.focused();
-        if (pad) {
-            focus_after_ = items[model.selected].key;
-        }
-    } else if (old == Page::pack && pad) {
-        restore_focus_ = true;
-    } else if (pad) {
+        focus_after_ = items[model.selected].key;
+    } else if (old == Page::pack) {
+        // The pack has one opener. It remains the return target across a reload.
+        focus_after_ = "pack.open";
+    } else {
         focus_after_ = model.page == Page::field ? "act.strike" : "run.again";
     }
 }
@@ -272,12 +273,9 @@ void paint(App& app, Viewport view);
 
 Error App::render(Viewport v) {
     constexpr Image white{1, {1440.f / 2048, 480.f / 512, 1.f / 2048, 1.f / 512}};
-    const auto target =
-        restore_focus_ ? restore_.view() : std::string_view(focus_after_ ? focus_after_ : "");
-    const auto status = compose(ui, v, 2, white, [&]() { paint(*this, v); }, target);
+    const auto status = compose(ui, v, 2, white, [&]() { paint(*this, v); }, focus_after_);
     if (status == Error::ok) {
-        restore_focus_ = false;
-        focus_after_ = nullptr;
+        focus_after_ = {};
     }
     return status;
 }

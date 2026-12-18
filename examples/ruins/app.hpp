@@ -76,9 +76,7 @@ class App final {
     void intent(rift::Name name);
 
   private:
-    rift::Name restore_{};
-    const char* focus_after_ = nullptr;
-    bool restore_focus_ = false;
+    std::string_view focus_after_{};
 };
 const char* page_name(Page page);
 } // namespace ruins

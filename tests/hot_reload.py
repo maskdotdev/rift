@@ -77,6 +77,8 @@ def verify(folder, target):
         wait("reloaded")
         assert ring_label() == "Riftkeeper"
         assert request("inspect")["ui"]["focus"] == focus
+        assert request("key", "back")["ui"]["focus"] == "pack.open"
+        assert request("key", "menu")["page"] == "pack"
         image = folder / "reloaded.png"
         request("capture", str(image))
         assert image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")

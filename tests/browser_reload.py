@@ -52,6 +52,7 @@ def check(work):
             assert page.evaluate("rift.status().active === 2 && rift.inspect().hero === 71")
             page.keyboard.press("Escape")
             page.wait_for_function("rift.inspect()?.page === 'field'")
+            assert page.evaluate("rift.inspect().ui.focus === 'pack.open'")
             header.write_text(old, encoding="utf-8")
             page.wait_for_function("rift.status().active === 4")
             assert page.evaluate("""window.sentinel === 'same document' && rift.inspect().hero === 71
