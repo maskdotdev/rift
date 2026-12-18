@@ -65,7 +65,10 @@ struct Batch {
 
 struct Name {
     std::array<char, name_limit + 1> data{};
-    std::string_view view() const { return data.data(); }
+    std::string_view view() const {
+        const auto* end = std::char_traits<char>::find(data.data(), data.size(), '\0');
+        return {data.data(), end ? size_t(end - data.data()) : data.size()};
+    }
     explicit operator bool() const { return data[0] != 0; }
     bool operator==(const Name&) const = default;
 };
@@ -90,6 +93,8 @@ struct View {
     uint32_t culled;
     const Control* find(std::string_view name) const;
     const Control* hit(Point p) const;
+    // A semantic or controller action must be reachable at the clipped center.
+    bool actionable(const Control& c) const { return c.enabled && hit(c.bounds.center()) == &c; }
 };
 
 enum class EventKind : uint8_t {
@@ -182,7 +187,7 @@ class Ui final {
     bool recording_ = false;
     Image white_{};
     Name focus_{}, capture_{}, hover_{};
-    Point pointer_position_{};
+    Point pointer_position_{}, press_position_{};
     uint64_t pointer_id_ = 0, touch_device_ = 0;
     bool has_pointer_ = false, pointer_active_ = false, navigation_ = false;
 };

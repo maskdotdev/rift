@@ -23,6 +23,9 @@ int main() {
     ui.control("disabled", "Not ready", {80, 0, 60, 60}, Role::toggle, false);
     CHECK(tap(ui, "front").status == Status::busy);
     CHECK(ui.finish() == Error::ok);
+    CHECK(ui.focused().view() == "front");
+    CHECK(ui.dispatch({EventKind::accept}).target.view() == "front");
+    CHECK(!ui.focus("behind"));
     CHECK(tap(ui, "no-such-id").status == Status::missing);
     CHECK(tap(ui, "disabled").status == Status::disabled);
     CHECK(tap(ui, "behind").status == Status::occluded);
@@ -37,6 +40,8 @@ int main() {
     CHECK(text.find("A \\\"quote\\\" and \\\\ path") != text.npos);
     CHECK(text.find("\"rect_px\":[0.00,0.00,120.00,120.00]") != text.npos);
     CHECK(text.find("\"focus\":\"front\"") != text.npos);
+    CHECK(text.find("\"actionable\":false") != text.npos);
+    CHECK(text.find("\"actionable\":true") != text.npos);
     CHECK(inspect(ui, 2, std::span<char>(*memory).first(text.size() + 1)).size() == text.size());
     CHECK(inspect(ui, 2, std::span<char>(*memory).first(text.size())).empty());
     CHECK((*memory)[0] == 0);

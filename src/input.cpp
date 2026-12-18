@@ -36,7 +36,8 @@ void Ui::reconcile() {
     const View v = view();
     if (capture_) {
         const Control* c = v.find(capture_.view());
-        if (!c || !c->enabled) {
+        // Replaying an up after a modal closes must not activate a stale down.
+        if (!c || v.hit(press_position_) != c) {
             cancel();
         }
     }
@@ -45,12 +46,12 @@ void Ui::reconcile() {
         hover_ = h ? h->name : Name{};
     }
     const Control* prior = v.find(focus_.view());
-    if (prior && prior->enabled) {
+    if (prior && v.actionable(*prior)) {
         return;
     }
     focus_ = {};
     for (const Control& c : v.controls) {
-        if (c.enabled) {
+        if (v.actionable(c)) {
             focus_ = c.name;
             break;
         }
@@ -60,8 +61,9 @@ bool Ui::focus(std::string_view key) {
     if (recording_ || error_ != Error::ok) {
         return false;
     }
-    const Control* target = view().find(key);
-    if (!target || !target->enabled) {
+    const View v = view();
+    const Control* target = v.find(key);
+    if (!target || !v.actionable(*target)) {
         return false;
     }
     cancel();
@@ -82,7 +84,7 @@ void Ui::navigate(EventKind kind) {
         const size_t step = kind == EventKind::next ? 1 : count - 1;
         for (size_t n = 0; n < count; ++n) {
             i = (i + step) % count;
-            if (v.controls[i].enabled) {
+            if (v.actionable(v.controls[i])) {
                 focus_ = v.controls[i].name;
                 return;
             }
@@ -106,7 +108,7 @@ void Ui::navigate(EventKind kind) {
         const float side = horizontal ? dy : dx;
         // Prefer a same-row neighbour. Equal scores resolve in declaration order.
         const float score = forward * forward + 4 * side * side;
-        if (score < best) {
+        if (score < best && v.actionable(candidate)) {
             focus_ = candidate.name;
             best = score;
         }
@@ -133,7 +135,9 @@ Intent Ui::dispatch(Event event) {
         cancel();
         navigation_ = true;
         if (event.kind == EventKind::accept) {
-            return {focus_};
+            const auto v = view();
+            const auto* c = v.find(focus_.view());
+            return c && v.actionable(*c) ? Intent{focus_} : Intent{};
         }
         navigate(event.kind);
         return {};
@@ -169,9 +173,10 @@ Intent Ui::dispatch(Event event) {
         pointer_active_ = true;
         pointer_id_ = event.pointer;
         touch_device_ = event.touch_device;
+        press_position_ = event.position;
         capture_ = hover_;
-        if (capture_) {
-            focus_ = capture_;
+        if (hit) {
+            focus_ = view().actionable(*hit) ? hit->name : Name{};
         }
     } else if (event.kind == EventKind::up) {
         const Name name = capture_;

@@ -207,6 +207,61 @@ void routing(Ui& ui) {
     CHECK(ui.dispatch({EventKind::up, {2, 4}, 5, 11}).target.view() == "last");
     CHECK(!ui.pointer_active() && !ui.hovered());
 }
+void overlays(Ui& ui) {
+    const auto redraw = [&](bool covered, bool enabled) {
+        CHECK(ui.begin(screen) == Error::ok);
+        ui.control("left", "Left", tile);
+        ui.control("under", "Background", tile.shifted(32, 0));
+        ui.control("right", "Right", tile.shifted(64, 0));
+        if (covered) {
+            ui.control("overlay", "Front", tile.shifted(32, 0), Role::button, enabled);
+        }
+        CHECK(ui.finish() == Error::ok);
+    };
+    redraw(false, false);
+    CHECK(!ui.dispatch({EventKind::down, {35, 4}, 2}));
+    CHECK(ui.captured().view() == "under");
+    redraw(true, false);
+    CHECK(!ui.captured() && !ui.pointer_active());
+    CHECK(!ui.focus("under"));
+    CHECK(ui.focused().view() == "left");
+    CHECK(!ui.dispatch({EventKind::next}));
+    CHECK(ui.dispatch({EventKind::accept}).target.view() == "right");
+    CHECK(!ui.dispatch({EventKind::left}));
+    CHECK(ui.dispatch({EventKind::accept}).target.view() == "left");
+    redraw(false, false);
+    CHECK(!ui.dispatch({EventKind::up, {35, 4}, 2}));
+    redraw(true, true);
+    CHECK(!ui.dispatch({EventKind::right}));
+    CHECK(ui.dispatch({EventKind::accept}).target.view() == "overlay");
+    CHECK(!ui.focus("under"));
+
+    // An exposed edge remains pointer-accessible even when the center is masked.
+    const auto partial = [&] {
+        CHECK(ui.begin(screen) == Error::ok);
+        ui.control("back", "Back", tile);
+        ui.control("mask", "Mask", {8, 8, 16, 16}, Role::button, false);
+        CHECK(ui.finish() == Error::ok);
+    };
+    partial();
+    CHECK(!ui.focused() && !ui.dispatch({EventKind::accept}));
+    CHECK(!ui.dispatch({EventKind::down, {2, 2}, 5}));
+    partial();
+    CHECK(ui.dispatch({EventKind::up, {2, 2}, 5}).target.view() == "back");
+    CHECK(!ui.dispatch({EventKind::accept}));
+    CHECK(!ui.dispatch({EventKind::down, {2, 2}, 6}));
+    CHECK(ui.begin(screen) == Error::ok);
+    ui.control("back", "Back", tile);
+    ui.control("mask", "Mask", {0, 0, 4, 4}, Role::button, false);
+    CHECK(ui.finish() == Error::ok);
+    CHECK(!ui.captured());
+    partial();
+    CHECK(!ui.dispatch({EventKind::up, {2, 2}, 6}));
+
+    Name malformed;
+    malformed.data.fill('x');
+    CHECK(malformed.view().size() == malformed.data.size());
+}
 void layout() {
     CHECK(Viewport::fit(0, 720, {}, 2).scale == 0);
     CHECK(Viewport::fit(480, 360, {300, 0, 200, 0}, 1).scale == 0);
@@ -316,6 +371,7 @@ int main() {
     transaction(*ui);
     painting(*ui);
     routing(*ui);
+    overlays(*ui);
     layout();
     text(*ui);
     sorting(*ui, *scene);

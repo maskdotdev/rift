@@ -85,7 +85,7 @@ void rectangle(Writer& w, Rect r, double scale) {
     w.put("]");
 }
 
-void control(Writer& w, const Control& c, double scale) {
+void control(Writer& w, const Control& c, double scale, bool actionable) {
     w.put("{\"id\":");
     w.quoted(c.name.view());
     w.put(",\"role\":");
@@ -94,6 +94,8 @@ void control(Writer& w, const Control& c, double scale) {
     w.quoted(c.label.data());
     w.put(",\"enabled\":");
     w.put(c.enabled ? "true" : "false");
+    w.put(",\"actionable\":");
+    w.put(actionable ? "true" : "false");
     w.put(",\"selected\":");
     w.put(c.selected ? "true" : "false");
     w.put(",\"rect_px\":");
@@ -140,7 +142,7 @@ std::string_view inspect(const Ui& ui, float scale, std::span<char> buffer) {
         if (comma) {
             w.put(",");
         }
-        control(w, c, scale);
+        control(w, c, scale, ui.error() == Error::ok && !ui.pointer_active() && frame.actionable(c));
         comma = true;
     }
     w.put("]}");
@@ -163,7 +165,7 @@ Tap tap(Ui& ui, std::string_view name) {
         return {Status::disabled, {}};
     }
     const auto center = c->bounds.center();
-    if (v.hit(center) != c) {
+    if (!v.actionable(*c)) {
         return {Status::occluded, {}};
     }
     (void)ui.dispatch({EventKind::down, center});

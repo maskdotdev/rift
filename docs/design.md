@@ -21,7 +21,11 @@ All logical bounds are half open. Earlier paint is behind later paint. Batching
 joins only adjacent texture and clip matches. World sprites have an explicit
 ground depth separate from the visible image origin. UI drawing is in logical
 units. Device pixels, safe insets, orientation and viewport conversion belong
-to the host. Focus and pointer hit testing follow the visible clipped region.
+to the host. Later controls, including disabled ones, block hits underneath.
+Keyboard, gamepad and agent actions require a clear hit at the clipped center.
+Direct pointers can use an exposed edge. A press is revoked if another control
+covers its starting point, even if the overlay disappears before release.
+For a modal, omit background controls or cover them with an input blocker.
 
 ## Failure model
 
