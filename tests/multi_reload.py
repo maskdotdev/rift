@@ -1,4 +1,4 @@
-"""One C++ edit, four independent live sessions. Requires local QA simulators."""
+"""One C++ edit, five independent live sessions. Requires local QA simulators."""
 
 import argparse
 import json
@@ -28,6 +28,7 @@ def check(work, args):
     options = ["--project", str(project)]
     commands = {
         "desktop": ["--hidden"],
+        "headless": ["--headless"],
         "ios-sim": ["--ios-sim", args.ios_sim],
         "android": ["--android", args.android],
         "web": ["--web"],
@@ -83,14 +84,18 @@ def check(work, args):
             pids = {}
             for target, slot in (
                 ("desktop", None),
+                ("headless", "act.frost"),
                 ("ios-sim", "act.ember"),
                 ("android", "act.strike"),
             ):
                 pids[target] = wait(target, "started")["pid"]
                 if slot:
                     live(target, "tap", slot)
+                if target == "headless":
+                    live(target, "size", "844x390")
+                    live(target, "wait", "125")
                 states[target] = model(live(target, "key", "menu")["state"])
-            assert len(set(states.values())) == 4, states
+            assert len(set(states.values())) == len(commands), states
             listing = json.loads(subprocess.check_output([*RIFT, "live", "sessions", *options]))
             assert {v["target"]: v["pid"] for v in listing["sessions"]} == pids
             # An ambiguous command cannot silently hit the wrong player.
@@ -108,6 +113,8 @@ def check(work, args):
                 result = live(target, "inspect")
                 assert result["pid"] == pid and result["target"] == target
                 assert_changed(result["state"], states[target])
+                if target == "headless":
+                    assert result["state"]["remaining"] == 625
                 if args.evidence:
                     live(target, "capture", str(args.evidence / (target + ".png")))
             page.wait_for_function("rift.status().active === 2", timeout=90000)
@@ -144,5 +151,5 @@ if __name__ == "__main__":
     parser.add_argument("--evidence", type=Path)
     args = parser.parse_args()
     (ROOT / ".work").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="four-", dir=ROOT / ".work") as folder:
+    with tempfile.TemporaryDirectory(prefix="multi-live-", dir=ROOT / ".work") as folder:
         check(Path(folder), args)

@@ -47,7 +47,7 @@ exercise the offline recorder. It checks frame count and animation and
 forces invalid traces to verify that the last good MP4 survives.
 
 The web checks require Emscripten and Chromium via Python Playwright. The
-four-preview test also requires both named local mobile runtimes. The tests
+five-preview test also requires both named local mobile runtimes. The tests
 install separate development apps. Run them with no other watcher targeting
 the same game ID on that simulator.
 
@@ -114,8 +114,9 @@ using SDL's dummy video and software render drivers. Their 1280×720 opening
 PNGs matched the desktop software capture byte for byte. That comparison
 covers the opening frame, not a complete platform playtest.
 
-The [four-preview test](../tests/multi_reload.py) makes a single C++ label
-change with distinct active game states. The desktop, iOS Simulator and
-Android emulator retained their processes. The browser retained its document.
+The [five-preview test](../tests/multi_reload.py) makes a single C++ label
+change with distinct active game states. The desktop, headless software host,
+iOS Simulator and Android emulator retained their processes. The browser
+retained its document. The headless host stayed 125 ms into its Frost effect.
 The [phone](evidence/reloaded-phone.jpg) and [landscape](evidence/reloaded-wide.jpg)
 screenshots show the changed name with different retained combat state.
