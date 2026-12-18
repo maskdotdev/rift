@@ -1,4 +1,6 @@
 {
   "id": "dev.rift.ambergate",
-  "title": "Rift - The Amber Gate"
+  "title": "Rift - The Amber Gate",
+  "version": "0.1.0",
+  "build": 1
 }

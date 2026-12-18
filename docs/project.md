@@ -14,6 +14,25 @@ and [reload code](../examples/ruins/state.cpp).
 | `traces/*.rift` | Scenarios discovered by `./rift check --project PATH`. |
 | `out/` | Generated build trees, development session files and exports. |
 
+Use `version` for the player-facing version and `build` for its positive
+iteration number. They default to `"0.1.0"` and `1`. For example,
+
+```json
+{
+  "id": "dev.example.waystone",
+  "title": "Waystone",
+  "version": "1.2.3",
+  "build": 42
+}
+```
+
+The same values populate the [Apple release](https://developer.apple.com/help/glossary/version-number/)
+and [build](https://developer.apple.com/documentation/BundleResources/Information-Property-List/CFBundleVersion)
+fields and [Android versionName and versionCode](https://developer.android.com/studio/publish/versioning).
+Use exactly three numeric components and an integer build from 1 through
+2,100,000,000. The local package inventory records these fields for every
+game target. Restart development hosts after changing the manifest.
+
 ## One frame
 
 1. The host maps pixel bounds, safe area insets and density through

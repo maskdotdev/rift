@@ -48,10 +48,16 @@ def manifest(project):
         not isinstance(data, dict)
         or not isinstance(data.get("id"), str)
         or not isinstance(data.get("title"), str)
-        or not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", data["id"])
+        or not re.fullmatch(r"[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+", data["id"])
         or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9 ._'-]*", data["title"])
     ):
         raise ValueError(f"check project id and title in {project / 'rift.json'}")
+    version = data.setdefault("version", "0.1.0")
+    build = data.setdefault("build", 1)
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("project version must contain three decimal numbers, for example 1.0.0")
+    if type(build) is not int or not 1 <= build <= 2_100_000_000:
+        raise ValueError("project build must be an integer in 1..2100000000")
     if not (project / "project.hpp").is_file() or not (project / "assets").is_dir():
         raise ValueError("a Rift project needs project.hpp and an assets directory")
     if not list(project.glob("*.cpp")):
@@ -439,6 +445,7 @@ def export(target, toolchain=None, host=None):
     from . import ports
 
     packages = ports.packages(target, host)
+    project = None if target == "sdk" else manifest(PROJECT)
     if toolchain and target not in ("windows", "linux"):
         raise ValueError("custom toolchains are supported for Linux and Windows")
     packages.mkdir(parents=True, exist_ok=True)
@@ -461,6 +468,8 @@ def export(target, toolchain=None, host=None):
         if not files or not entry.exists():
             raise ValueError(f"incomplete {target} build")
         info = {"schema": 1, "target": target, "entry": relative.as_posix(), "files": files}
+        if project:
+            info["app"] = {key: project[key] for key in ("id", "title", "version", "build")}
         (staging / "rift-package.json").write_text(
             json.dumps(info, indent=2) + "\n", encoding="utf-8"
         )
@@ -550,4 +559,5 @@ def check_install(root):
         run(["cmake", "--build", target])
         run(["ctest", "--test-dir", target, "--output-on-failure"], output=True)
 
+    run([sys.executable, ROOT / "tests/project.py"], output=True)
     run([sys.executable, ROOT / "tests/ports.py"], output=True)

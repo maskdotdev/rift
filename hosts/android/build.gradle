@@ -29,8 +29,8 @@ android {
         manifestPlaceholders = [riftTitle: live ? config.title + ' Live' : config.title]
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0'
+        versionCode config.getOrDefault('build', 1)
+        versionName config.getOrDefault('version', '0.1.0')
         externalNativeBuild {
             cmake {
                 arguments '-DRIFT_SDL_SOURCE=' + sdl, '-DRIFT_PROJECT_DIR=' + projectDirRift.path, '-DRIFT_SDL=ON', '-DRIFT_EXAMPLES=ON',
