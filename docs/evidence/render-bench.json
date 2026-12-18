@@ -1,0 +1,25 @@
+{
+  "renderer": "metal",
+  "workload": "inventory_1280x720_offscreen",
+  "samples": 500,
+  "draws": 4,
+  "quads": 839,
+  "build": {
+    "p50_us": 12.166,
+    "p95_us": 14.458,
+    "p99_us": 26.334,
+    "max_us": 32.792
+  },
+  "submit": {
+    "p50_us": 60.0,
+    "p95_us": 71.625,
+    "p99_us": 79.792,
+    "max_us": 94.667
+  },
+  "total_including_readback": {
+    "p50_us": 356.417,
+    "p95_us": 404.917,
+    "p99_us": 526.167,
+    "max_us": 1043.375
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "stage": "cpu_build_only",
+  "ui_bytes": 1637048,
+  "scene_bytes": 262160,
+  "frames": [
+    {
+      "name": "encounter",
+      "samples": 5000,
+      "quads": 429,
+      "batches": 2,
+      "p50_us": 5.917,
+      "p95_us": 6.25,
+      "p99_us": 7.375,
+      "max_us": 16.958,
+      "new_calls": 0,
+      "guard": 1243174
+    },
+    {
+      "name": "inventory_phone",
+      "samples": 5000,
+      "quads": 783,
+      "batches": 4,
+      "p50_us": 10.708,
+      "p95_us": 11.417,
+      "p99_us": 12.959,
+      "max_us": 18.709,
+      "new_calls": 0,
+      "guard": 1239582
+    },
+    {
+      "name": "virtual_grid_1m",
+      "samples": 5000,
+      "quads": 592,
+      "batches": 1,
+      "p50_us": 22.333,
+      "p95_us": 24.083,
+      "p99_us": 25.75,
+      "max_us": 32.625,
+      "new_calls": 0,
+      "guard": 1340280
+    },
+    {
+      "name": "depth_sort_4096",
+      "samples": 5000,
+      "quads": 4096,
+      "batches": 1,
+      "p50_us": 97.125,
+      "p95_us": 101.958,
+      "p99_us": 104.667,
+      "max_us": 130.5,
+      "new_calls": 0,
+      "guard": 1340280
+    }
+  ],
+  "p99_budget_us": 1000,
+  "pass": true
+}

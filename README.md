@@ -1,0 +1,114 @@
+# Rift
+
+Build 2D and 2.5D game interfaces in C++20. Run one project on a desktop,
+in a browser and in mobile previews. Change the game while playing it. Inspect
+controls, replay input and capture frames from the command line.
+
+![The Amber Gate rendered by Rift on Metal](docs/evidence/encounter.jpg)
+
+**The Amber Gate** is a playable example. Defeat the Warden, open the chest
+and claim the sunstone. Open your pack during the fight, equip the ring, then
+watch your strike damage change. The same code lays out a phone, a landscape
+handheld and a desktop.
+
+## Start here
+
+Use Python 3.12+, CMake 3.22+, Ninja and a C++20 compiler. The desktop host
+uses SDL3 3.4. A system install is fastest. Otherwise the CLI downloads and
+checks the pinned SDL source with `curl` on first use. Art and fonts are baked.
+The portable library builds offline with just CMake and a compiler.
+
+```sh
+./rift doctor
+./rift dev
+```
+
+Tap, click or use arrows and Enter. The number keys 1–5 activate skills.
+Press B for the pack and Escape to go back. On a controller use the D-pad,
+south face button to activate, north for the pack, east to go back and the
+shoulders to cycle. Raise Ward before using Ember to block a counterattack.
+
+Open the pack, edit `Oathkeeper` in [app.hpp](examples/ruins/app.hpp) and save.
+The item name should change immediately after compilation. Your equipment,
+selection and combat state stay put. Restore the original text to change it back.
+
+## Make a game
+
+```sh
+./rift new ../waystone --id dev.example.waystone
+./rift dev --project ../waystone
+```
+
+This creates a small isometric travel scene in a fresh folder. Edit `app.cpp`
+and save, then run `./rift check --project ../waystone`. Keep game source,
+assets and tests together. Only outputs go in `out/`. [Project guide](docs/project.md).
+
+## Work with running previews
+
+Start the targets you need in separate terminals. See the [target setup](docs/targets.md)
+for toolchains and the [reload guide](docs/hot-reload.md) for the state contract.
+
+```sh
+./rift dev --web
+./rift dev --ios-sim "$SIMULATOR_UDID"
+./rift dev --android emulator-5554
+```
+
+```sh
+./rift live sessions
+./rift live inspect --target desktop
+./rift live tap pack.open --target desktop
+./rift live capture out/pack.png --target desktop
+```
+
+The native shells keep their windows. The browser keeps its top-level
+document. A failed compile, bad texture, incompatible state or rejected
+first layout leaves the last good revision playable. Development builds run
+trusted local game code. Ordinary exports have no Rift module loader.
+
+## Test without a window
+
+```sh
+./rift check --core
+./rift check --sanitize
+./rift replay examples/ruins/traces/victory.rift
+printf 'tap pack.open\ntap gear.ring\ntap pack.use\nexpect equipped gear.ring\n' |
+  ./rift capture out/ring.png --size 390x844 --trace -
+./rift bench --samples 5000
+./rift soak --seed 104729 --steps 1000000
+```
+
+[Agent commands and trace syntax](docs/agents.md) · [Verification and measurements](docs/verification.md)
+
+## Ship the same project
+
+```sh
+./rift export macos
+./rift verify macos
+./rift export web --project ../waystone
+```
+
+Exports cover the native SDK, macOS, Windows, Linux, WebAssembly, iOS,
+iOS Simulator and Android. Local builds and test packages still require
+target-specific release work. Xbox, PlayStation and Nintendo integrations
+require licensed private hosts. [Build matrix and console integration](docs/targets.md).
+
+## What lives where
+
+| Path | Responsibility |
+| --- | --- |
+| [include/rift](include/rift) and [src](src) | Bounded geometry, layout, text, controls, depth ordering and optional semantic inspection |
+| [hosts/sdl](hosts/sdl) | Window, safe areas, device events, textures, presentation and lifecycle |
+| [tools/live](tools/live) | Opt-in local module loading, state and browser handoff |
+| [examples/starter](examples/starter) | A standalone project template with a trace and prebuilt font |
+| [examples/ruins](examples/ruins) | Combat, inventory, touch layouts, original art and replay scenarios |
+| [tests](tests) | Invariants, separate SDK consumers, real reloads, simulation and benchmarks |
+
+The core takes explicit inputs and produces a read-only view. It does no
+file I/O, window management, time sampling or heap allocation on the frame
+path. Capacities and rejection are part of the [frame contract](docs/design.md).
+Keep the application model, networking and authoritative game rules outside it.
+
+The example uses [original generated art](examples/ruins/art/prompts.md),
+[Alegreya and Source Sans 3](examples/ruins/fonts) under their included
+OFL terms, and [SDL3](examples/ruins/assets/SDL3-license.txt).

@@ -27,6 +27,39 @@ Direct pointers can use an exposed edge. A press is revoked if another control
 covers its starting point, even if the overlay disappears before release.
 For a modal, omit background controls or cover them with an input blocker.
 
+## Capacity and cost
+
+Keep the UI and scene in persistent host storage. Placing the UI on a small
+thread stack can overflow it. Two banks contain all active and candidate
+quads, batches and controls. The scene owns a fixed sprite array and sorting
+scratch. The agent serializer uses caller-owned memory only when requested.
+
+| Resource | Limit |
+| --- | ---: |
+| Quads per published frame | 12,288 |
+| Consecutive draw batches | 1,024 |
+| Visible semantic controls | 512 |
+| Nested clips | 24 |
+| Texture pages in addition to page zero | 64 |
+| Sprites in a scene | 4,096 |
+| Tracks in one split | 64 |
+| Grid records | 1,000,000 |
+| Bytes per control ID / label | 47 / 127 |
+| Bytes per label or paragraph input | 2,048 |
+| Inbound SDL events per burst | 96 |
+
+IDs use ASCII letters, digits, dots, hyphens and underscores. Visible IDs
+are unique within a frame. Duplicate detection uses bounded open addressing
+with full equality on collisions. Pointer hit testing scans controls in
+reverse order. Spatial navigation ranks forward candidates by distance with
+a penalty for cross-axis movement. Overlap checks can cost quadratic work
+within the control bound. Use a virtual grid for large collections.
+
+Long frames, interrupted input, and device resets are separate events.
+Queue overflow discards the entire burst and cancels capture. The core
+cannot allocate more space or publish part of an oversized list. To change
+a bound, review both memory budgets and the relevant overflow tests.
+
 ## Failure model
 
 A frame can be too large, a viewport or numeric input invalid, a renderer lost,

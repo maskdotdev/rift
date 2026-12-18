@@ -1,0 +1,14 @@
+{
+  "seed": 104729,
+  "steps": 1000000,
+  "passes": 2,
+  "new_calls": 0,
+  "actions": 400873,
+  "rejected_frames": 49898,
+  "resizes": 50367,
+  "restores": 50014,
+  "max_quads": 887,
+  "max_batches": 4,
+  "max_controls": 17,
+  "digest": "7cfc9948d179150b"
+}

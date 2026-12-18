@@ -1,0 +1,87 @@
+# Drive the client from an agent
+
+Start with a semantic snapshot. Use stable IDs to express intent and a
+rendered image to verify presentation. The CLI sends build logs to stderr.
+`inspect`, `replay` and `capture` emit one JSON document on success.
+
+```sh
+./rift inspect --size 390x844
+./rift replay examples/ruins/traces/pack.rift
+./rift capture out/pack.png --trace examples/ruins/traces/pack.rift
+printf 'tap pack.open\nexpect page pack\n' | ./rift inspect --trace -
+```
+
+These commands start a fresh deterministic model. No local service, login
+or game server is involved. `inspect` and `replay` work without SDL.
+`capture` uses an SDL software renderer with the same quads, textures and
+clips as the host. GPU screenshots are a separate check.
+
+## Read a snapshot
+
+The default app snapshot is the UI document. The Amber Gate puts that
+document in `ui` beside game fields such as `page`, `hero`, `foe`, `energy`,
+`equipped` and `turns`. The UI schema includes the revision, error, scale,
+bounds, focus, capture, hover, navigation mode, counts and controls.
+
+Each control has an ID, label, role, enabled and selected flags and a
+clipped `rect_px` in `[x, y, width, height]` order. `actionable` means that a
+semantic center tap is currently possible. A disabled overlay can occlude
+an enabled button. An active contact also blocks a synthetic tap. Inspect
+the game state again after an action. A successful input alone says nothing
+about the business outcome.
+
+## Trace grammar
+
+One step per line. Blank lines and full-line `#` comments are allowed.
+A file contains at most 4,096 lines of up to 256 bytes each. A failed
+step reports the line and current focus to stderr and exits nonzero.
+
+| Step | Meaning |
+| --- | --- |
+| `tap ID` | Send a down and up through the center of an actionable control. |
+| `down ID`, `move ID`, `up ID` | Build a gesture using the named control's center. Events follow physical hit testing. |
+| `key left`, `right`, `up`, `down`, `next`, `previous` | Navigate by geometry or declaration order. Use `key` before each direction. |
+| `key accept`, `key cancel` | Activate focus or cancel pointer capture. |
+| `back` | Send the application's back shortcut. |
+| `wait MS` | Advance model time by 0–60,000 ms without sleeping. |
+| `size WIDTHxHEIGHT` | Change drawable size. Each side is 240–4,096 px with aspect ratio at most 4:1 in either direction. |
+| `expect visible ID`, `absent`, `enabled`, `disabled`, `selected`, `focus` | Assert UI state. Visible means present in the clipped control list. |
+| `expect page pack`, `expect equipped gear.ring`, `expect hero 71` | Game-specific assertions. The example also exposes `foe`, `turns` and `energy`. |
+
+## Control a running game
+
+```sh
+./rift dev --hidden
+# From a second terminal
+./rift live sessions
+./rift live inspect
+./rift live tap act.ember
+./rift live key menu
+./rift live tap gear.ring
+./rift live tap pack.use
+./rift live capture out/equipped.png
+./rift live quit
+```
+
+Use `--target desktop`, `--target ios-sim` or `--target android` when several
+sessions are active. With `--project DIR` pass the same directory to both
+commands. A reply contains `ok`, `pid`, `target`, `attempt`, `active` and
+`state`. A rejected action returns JSON and exit code 1. The native bridge
+uses a single outstanding request, atomic file exchange and a per-request
+nonce. On timeout inspect the game before retrying a state-changing action.
+
+In a browser read `window.rift.inspect()`. In a web preview also check
+`window.rift.status()`. Send normal keyboard, mouse or touch inputs.
+[web_smoke.py](../tools/web_smoke.py) shows how to drive a browser by ID.
+The exported web snapshot is readable by the page. Avoid exposing sensitive
+application fields in custom game snapshots.
+
+## Regression loop
+
+1. Write the smallest trace showing the bad behavior. Confirm it fails.
+2. Change the model or layout. Re-run the trace against the same inputs.
+3. Capture a narrow portrait, a short landscape and a desktop view. Check
+   text, hit areas, safe insets and controller focus independently.
+4. Run `./rift check`. Use `./rift check --live` when changing reload, host
+   or saved-state behavior. Run the sanitizer and [target checks](verification.md)
+   appropriate for the change. Distinguish model, renderer and device evidence.

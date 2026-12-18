@@ -1,0 +1,117 @@
+# Hot reload
+
+Rift runs trusted local project code. The desktop host, iOS Simulator and
+Android emulator keep the running native process. The browser stages a new
+WebAssembly instance inside the same page. Game state crosses the boundary
+through an explicit schema.
+
+| iOS Simulator | Android emulator |
+| --- | --- |
+| <img alt="Portrait inventory after a live name change" src="evidence/reloaded-phone.jpg" width="225"> | <img alt="Landscape inventory showing the same new name" src="evidence/reloaded-wide.jpg" width="540"> |
+
+These images came from one simultaneous reload. The name changed from
+Oathkeeper to Riftkeeper. The two games kept different health and energy
+values because the test played different actions before the edit.
+
+## Launch
+
+Run each command in its own terminal from the Rift checkout. Use the same
+`--project /path/to/game` on every command for an external project. No project
+flag selects The Amber Gate. [Tools by target](targets.md).
+
+```sh
+./rift dev
+./rift dev --web --port 8080
+xcrun simctl list devices booted
+./rift dev --ios-sim "$SIMULATOR_UDID"
+adb devices
+./rift dev --android emulator-5554
+```
+
+* The browser prints a loopback URL. Open that exact URL. Without `--port`
+  it chooses a free port. `window.rift.status()` reports the build status,
+  attempted version, active version and any failed handoff.
+* Select an already booted iOS Simulator by UUID. For Android, select a
+  running local arm64 or x86-64 emulator by serial. Both install a separate
+  development app with `.riftlive` appended to the project ID. Keep apps in
+  the foreground for interactive requests. Use unique IDs across projects.
+* Run at most one session per native target per project. Each has its own
+  compiler output, generation counter, model and local request queue. Use
+  `./rift live sessions` to list them. End a session with Ctrl+C in its
+  terminal or `./rift live quit --target desktop` for a native game.
+* `--hidden` is available for automated desktop tests. The window still
+  requires a video driver. Use `./rift inspect` to avoid opening a window.
+
+## What a save does
+
+1. Watch project C++ sources and headers, plus the contents of `assets/`.
+   The watcher compares paths, sizes, modification times and file identities
+   and coalesces rapid saves. It waits for a stable input set before publishing.
+2. For a code edit, rebuild the development module. Native builds first run
+   a separate boot probe. Asset-only native changes reuse the compiled module.
+   On the web, rebuild the preloaded resources and WebAssembly package.
+3. Prepare a new instance next to the running game. Save the live model and
+   validate it in the candidate. Rebuild the layout for the current viewport.
+   Restore controller focus by stable ID when the destination remains actionable.
+   Pointer capture and stale input never cross the handoff.
+4. The native host loads fresh textures and submits candidate geometry to the
+   back buffer before switching. The browser waits for a hidden frame to draw,
+   transfers state synchronously, then reveals it and removes the old instance.
+   Stop using the old module before removing its files.
+5. Native JSON lines identify the process, attempt and active generation. A
+   `started` or `reloaded` event follows a successful presentation. A
+   `build_failed` event leaves the generation unchanged. A `rejected` event
+   identifies the failed stage with `reason`. Keep editing to recover.
+
+The first build has no prior game to fall back to. Correct native startup
+errors and relaunch. The web server keeps watching after a failed build.
+A bug that crashes, hangs or corrupts memory in arbitrary C++ can still
+take down its process. This is a development tool for code you trust.
+
+## State contract
+
+Implement the three hooks in the project app. Use a temporary value during
+restore. Validate it before assignment. See the [real model](../examples/ruins/state.cpp).
+
+```cpp
+static constexpr uint32_t state_schema = 1;
+void save(rift::reload::Writer& out) const {
+    out.write(selected);
+    out.write(remaining_ms);
+}
+bool restore(rift::reload::Reader& in) {
+    const auto next = in.read(2);
+    const auto time = in.read(750);
+    if (!in.done()) {
+        return false;
+    }
+    selected = next;
+    remaining_ms = time;
+    return true;
+}
+```
+
+The packet holds up to 4,096 unsigned 32-bit words. Each read can specify an
+inclusive maximum. Truncation, overflows, unread words or mismatched schemas
+reject the candidate. Validate relationships too, such as the membership of a
+selected item in a filter. Store durable IDs when an index can change meaning.
+Never transfer pointers, vtables, open files, GPU resources or raw object bytes.
+Application-owned data that isn't saved starts from its default on reload.
+
+Increment the schema and deliberately restart when incompatible state changes
+are intended. This short-lived handoff has no durable save-file guarantee.
+
+## Boundaries
+
+* CMake compiles top-level `.cpp` files. Watched includes are `.h`, `.hpp`,
+  `.inc` and `.inl`. Put executable project code in that source set. Changes to
+  the host, core, toolchain, manifest or SDK require restarting development.
+* Put runtime PNGs in `assets/`. Editing a master illustration or a font
+  requires baking it first. `./rift bake` rebuilds the bundled game only.
+* Mobile live code is for local simulators and emulators. There is no remote
+  control listener in the native game. Android uses `adb run-as` against the
+  debug app. Simulator files stay in the development app's private cache.
+  The web preview serves a fixed file list on IPv4 loopback.
+* Normal exports link game code into the program. The mobile and browser
+  state-transfer bridges are excluded. See [updates and stores](targets.md#updates-and-stores)
+  for the difference between a local reload and a player-facing update.
