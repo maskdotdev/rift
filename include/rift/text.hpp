@@ -1,0 +1,47 @@
+#pragma once
+#include <rift/ui.hpp>
+
+namespace rift {
+
+// Bitmap metrics in atlas pixels. Bearing Y runs up from the baseline.
+// Tables are immutable, sorted by scalar, and must outlive the Font.
+struct Glyph {
+    uint32_t scalar;
+    uint16_t x, y, width, height;
+    int16_t left, top, advance;
+};
+class Font final {
+  public:
+    Font() = default;
+    Font(std::span<const Glyph> glyphs, uint16_t page, int width, int height, int em, int cap_height);
+    explicit operator bool() const { return fallback_ != nullptr; }
+    const Glyph& glyph(uint32_t scalar) const;
+    Image image(const Glyph& glyph) const;
+    float scale(float size) const { return size * inverse_em_; }
+    float cap_height() const { return cap_height_; }
+
+  private:
+    std::span<const Glyph> glyphs_{};
+    const Glyph* fallback_ = nullptr;
+    uint16_t page_ = 0;
+    float inverse_width_ = 0, inverse_height_ = 0, inverse_em_ = 0, cap_height_ = 0;
+};
+
+enum class Align { start, center, end };
+struct Type {
+    float size;
+    Color color;
+    Align align = Align::start;
+    float tracking = 0;
+};
+
+struct Metrics {
+    Error error;
+    float width;
+    uint32_t scalars;
+};
+[[nodiscard]] Metrics measure(const Font& font, std::string_view text, Type type);
+// One UTF-8 line. Fit whole scalars and an ellipsis within the advance width.
+// Use a parent Clip for strict ink bounds, including overhanging italics.
+void label(Ui& ui, const Font& font, std::string_view text, Rect box, Type type);
+} // namespace rift

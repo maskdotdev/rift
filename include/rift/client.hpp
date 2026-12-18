@@ -1,0 +1,84 @@
+#pragma once
+
+#include <rift/ui.hpp>
+
+namespace rift {
+
+struct TexturePage {
+    const char* filename;
+    int width, height;
+};
+
+enum class Shortcut : uint8_t { back, menu, slot1, slot2, slot3, slot4, slot5 };
+
+// The user's paint function writes geometry and controls only. It can run twice
+// on a transition if focus or hover moves after publishing the first layout.
+// Invalid frames never replace the last good view. All state changes belong in
+// intent(), shortcut() or advance(), never in paint().
+template <class Paint>
+[[nodiscard]] Error compose(Ui& ui, Viewport v, uint16_t pages, Image white, Paint&& paint,
+                            std::string_view requested_focus = {}) {
+    const auto once = [&]() {
+        if (ui.begin(v.screen, pages, white) != Error::ok) {
+            return ui.finish();
+        }
+        if (!valid(v.safe) || v.safe.empty() || !(v.scale >= .0625f && v.scale <= 64) ||
+            v.safe.x < v.screen.x || v.safe.y < v.screen.y ||
+            v.safe.right() > v.screen.right() + .001f || v.safe.bottom() > v.screen.bottom() + .001f) {
+            ui.reject(Error::viewport);
+        } else {
+            paint();
+        }
+        return ui.finish();
+    };
+    const auto hover = ui.hovered();
+    const auto focus = ui.focused();
+    const auto first = once();
+    if (first != Error::ok) {
+        return first;
+    }
+    const bool requested = !requested_focus.empty() && ui.focus(requested_focus);
+    if (requested || ui.hovered() != hover || (ui.navigation() && ui.focused() != focus)) {
+        return once();
+    }
+    return Error::ok;
+}
+
+// One adapter for a native host, a scripted run or a test. A project implements
+// an App with Ui ui, render(Viewport) and intent(Name). The other hooks are
+// optional. No RTTI, allocations, virtual calls or platform headers.
+template <class App> class Client final {
+  public:
+    App app;
+    [[nodiscard]] bool input(Event event) {
+        const auto action = app.ui.dispatch(event);
+        if (action) {
+            app.intent(action.target);
+        }
+        return bool(action);
+    }
+    bool shortcut(Shortcut key) {
+        if constexpr (requires { app.shortcut(key); }) {
+            return app.shortcut(key);
+        }
+        return false;
+    }
+    void advance(uint32_t ms) {
+        if constexpr (requires { app.advance(ms); }) {
+            app.advance(ms);
+        }
+    }
+    bool animating() const {
+        if constexpr (requires { app.animating(); }) {
+            return app.animating();
+        }
+        return false;
+    }
+    bool expect(std::string_view key, std::string_view value) const {
+        if constexpr (requires { app.expect(key, value); }) {
+            return app.expect(key, value);
+        }
+        return false;
+    }
+};
+} // namespace rift

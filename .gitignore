@@ -1,0 +1,13 @@
+/.work/
+/build/
+/out/
+/dist/
+.cache/
+.DS_Store
+**/.gradle/
+**/.cxx/
+**/local.properties
+**/xcuserdata/
+**/__pycache__/
+*.pyc
+compile_commands.json

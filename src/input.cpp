@@ -1,0 +1,190 @@
+#include <rift/ui.hpp>
+
+#include <cmath>
+#include <limits>
+
+namespace rift {
+
+const Control* View::find(std::string_view key) const {
+    if (key.empty() || key.size() > name_limit) {
+        return nullptr;
+    }
+    for (const Control& c : controls) {
+        if (c.name.view() == key) {
+            return &c;
+        }
+    }
+    return nullptr;
+}
+
+const Control* View::hit(Point p) const {
+    for (auto it = controls.rbegin(); it != controls.rend(); ++it) {
+        // Disabled controls still occlude controls beneath them.
+        if (it->bounds.contains(p)) {
+            return it->enabled ? &*it : nullptr;
+        }
+    }
+    return nullptr;
+}
+
+void Ui::cancel() {
+    capture_ = hover_ = {};
+    has_pointer_ = false;
+    pointer_active_ = false;
+}
+void Ui::reconcile() {
+    const View v = view();
+    if (capture_) {
+        const Control* c = v.find(capture_.view());
+        if (!c || !c->enabled) {
+            cancel();
+        }
+    }
+    if (has_pointer_) {
+        const Control* h = v.hit(pointer_position_);
+        hover_ = h ? h->name : Name{};
+    }
+    const Control* prior = v.find(focus_.view());
+    if (prior && prior->enabled) {
+        return;
+    }
+    focus_ = {};
+    for (const Control& c : v.controls) {
+        if (c.enabled) {
+            focus_ = c.name;
+            break;
+        }
+    }
+}
+bool Ui::focus(std::string_view key) {
+    if (recording_ || error_ != Error::ok) {
+        return false;
+    }
+    const Control* target = view().find(key);
+    if (!target || !target->enabled) {
+        return false;
+    }
+    cancel();
+    navigation_ = true;
+    focus_ = target->name;
+    return true;
+}
+
+void Ui::navigate(EventKind kind) {
+    const auto v = view();
+    const Control* current = v.find(focus_.view());
+    if (!current) {
+        return;
+    }
+    if (kind == EventKind::next || kind == EventKind::previous) {
+        const size_t count = v.controls.size();
+        size_t i = size_t(current - v.controls.data());
+        const size_t step = kind == EventKind::next ? 1 : count - 1;
+        for (size_t n = 0; n < count; ++n) {
+            i = (i + step) % count;
+            if (v.controls[i].enabled) {
+                focus_ = v.controls[i].name;
+                return;
+            }
+        }
+        return;
+    }
+    const bool horizontal = kind == EventKind::left || kind == EventKind::right;
+    const float sign = (kind == EventKind::left || kind == EventKind::above) ? -1.f : 1.f;
+    const auto a = current->bounds.center();
+    float best = std::numeric_limits<float>::max();
+    for (const auto& candidate : v.controls) {
+        if (!candidate.enabled || &candidate == current) {
+            continue;
+        }
+        const auto b = candidate.bounds.center();
+        const float dx = b.x - a.x, dy = b.y - a.y;
+        const float forward = sign * (horizontal ? dx : dy);
+        if (forward <= 0) {
+            continue;
+        }
+        const float side = horizontal ? dy : dx;
+        // Prefer a same-row neighbour. Equal scores resolve in declaration order.
+        const float score = forward * forward + 4 * side * side;
+        if (score < best) {
+            focus_ = candidate.name;
+            best = score;
+        }
+    }
+}
+
+Intent Ui::dispatch(Event event) {
+    if (recording_) {
+        reject(Error::phase);
+        return {};
+    }
+    if (error_ != Error::ok || event.kind == EventKind::cancel) {
+        cancel();
+        return {};
+    }
+    switch (event.kind) {
+    case EventKind::accept:
+    case EventKind::above:
+    case EventKind::below:
+    case EventKind::left:
+    case EventKind::right:
+    case EventKind::next:
+    case EventKind::previous:
+        cancel();
+        navigation_ = true;
+        if (event.kind == EventKind::accept) {
+            return {focus_};
+        }
+        navigate(event.kind);
+        return {};
+    case EventKind::move:
+    case EventKind::down:
+    case EventKind::up:
+        break;
+    default:
+        return {};
+    }
+    if (pointer_active_ && (pointer_id_ != event.pointer || touch_device_ != event.touch_device)) {
+        return {};
+    }
+    if (event.touch_device && !pointer_active_ && event.kind == EventKind::move) {
+        return {};
+    }
+    if (!valid(event.position)) {
+        cancel();
+        return {};
+    }
+    if (event.kind == EventKind::down && pointer_active_) {
+        return {};
+    }
+    if (event.kind == EventKind::up && !pointer_active_) {
+        return {};
+    }
+    has_pointer_ = true;
+    navigation_ = false;
+    pointer_position_ = event.position;
+    const Control* hit = view().hit(pointer_position_);
+    hover_ = hit ? hit->name : Name{};
+    if (event.kind == EventKind::down) {
+        pointer_active_ = true;
+        pointer_id_ = event.pointer;
+        touch_device_ = event.touch_device;
+        capture_ = hover_;
+        if (capture_) {
+            focus_ = capture_;
+        }
+    } else if (event.kind == EventKind::up) {
+        const Name name = capture_;
+        pointer_active_ = false;
+        capture_ = {};
+        const bool activated = name && name == hover_;
+        if (event.touch_device) {
+            cancel();
+        }
+        if (activated) {
+            return {name};
+        }
+    }
+    return {};
+}
+} // namespace rift
