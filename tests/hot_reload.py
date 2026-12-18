@@ -1,5 +1,6 @@
 """Real, hidden SDL window with edits confined to a disposable project."""
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RIFT = [sys.executable, str(ROOT / "rift")]
 
 
-def verify(folder):
+def verify(folder, target):
     project = folder / "test game"
     shutil.copytree(
         ROOT / "examples/ruins", project, ignore=shutil.ignore_patterns("out", "art", "fonts")
@@ -20,7 +21,7 @@ def verify(folder):
     args = ["--project", str(project)]
     log = folder / "events.jsonl"
     with log.open("w") as output:
-        process = subprocess.Popen([*RIFT, "dev", "--hidden", *args], stdout=output)
+        process = subprocess.Popen([*RIFT, "dev", *target, *args], stdout=output)
     first = None
     seen = []
 
@@ -61,7 +62,7 @@ def verify(folder):
         return next(x["label"] for x in state["ui"]["controls"] if x["id"] == "gear.ring")
 
     try:
-        wait("started", timeout=240)
+        wait("started", timeout=420)
         request("tap", "act.ember")
         request("key", "menu")
         request("key", "accept")
@@ -123,7 +124,7 @@ def verify(folder):
         assert request("tap", "act.strike")["foe"] == 113
         request("quit")
         assert process.wait(timeout=10) == 0
-        print(json.dumps({"schema": 1, "same_process": True, "events": seen}))
+        print(json.dumps({"schema": 1, "target": target[0], "same_process": True, "events": seen}))
     finally:
         if process.poll() is None:
             try:
@@ -137,6 +138,16 @@ def verify(folder):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("run this check without Python -O")
+    cli = argparse.ArgumentParser(description=__doc__)
+    devices = cli.add_mutually_exclusive_group()
+    devices.add_argument("--ios-sim")
+    devices.add_argument("--android")
+    args = cli.parse_args()
+    target = ["--hidden"]
+    if args.android:
+        target = ["--android", args.android]
+    if args.ios_sim:
+        target = ["--ios-sim", args.ios_sim]
     (ROOT / ".work").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="test-live-", dir=ROOT / ".work") as work:
-        verify(Path(work))
+        verify(Path(work), target)

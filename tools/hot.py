@@ -64,6 +64,75 @@ def fingerprint(folder: Path):
     return tuple(sources), tuple(assets)
 
 
+class LocalFiles:
+    """The same exchange directory can be local or in a simulator container."""
+
+    def __init__(self, directory):
+        self.folder = directory
+
+    def publish(self, revision, version):
+        if revision.parent != self.folder:
+            shutil.copytree(revision, self.folder / revision.name)
+        atomic(self.folder / "current", str(version))
+
+    def retire(self, revision):
+        if revision.parent != self.folder:
+            shutil.rmtree(self.folder / revision.name)
+
+    def read(self, name):
+        try:
+            return (self.folder / name).read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def send(self, text):
+        queue = self.folder / "request"
+        if queue.exists():
+            raise ValueError("the live game is still processing a prior request")
+        atomic(queue, text)
+
+
+class Desktop:
+    def __init__(self, session, hidden):
+        self.root = session.parent
+        self.files = LocalFiles(session)
+        self.hidden = hidden
+        self.child = None
+
+    def setup(self):
+        src = (
+            build.sdl_source()
+            if os.environ.get("RIFT_SDL_SOURCE") or not build.system_sdl()
+            else ""
+        )
+        build.configure("live", {"RIFT_SDL_SOURCE": src, "RIFT_LIVE": "ON"}, "rift_live")
+
+    def compile(self):
+        compile_game(self.root)
+
+    def start(self):
+        command = [build.example(self.root, "rift_live")]
+        if self.hidden:
+            command.append("--hidden")
+        self.child = subprocess.Popen(command, cwd=self.files.folder)
+        return self.child.pid
+
+    def running(self):
+        code = self.child.poll()
+        if code:
+            raise subprocess.CalledProcessError(code, self.child.args)
+        return code is None
+
+    def close(self):
+        if self.child and self.child.poll() is None:
+            self.child.terminate()
+            try:
+                self.child.wait(3)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+
+
 def compile_game(root):
     build.run(
         [
@@ -84,16 +153,16 @@ def compile_game(root):
     )
 
 
-def prepare(root, session, version, stamp):
+def prepare(host, session, version, stamp):
     path = session / f"rev-{version}"
     with tempfile.TemporaryDirectory(dir=session) as temp:
         staging = Path(temp)
-        shutil.copy2(root / "app/game.riftmod", staging / "game.riftmod")
+        shutil.copy2(host.root / "app/game.riftmod", staging / "game.riftmod")
         shutil.copytree(build.PROJECT / "assets", staging / "assets")
         if fingerprint(build.PROJECT) != stamp:
             return False
         staging.replace(path)
-    atomic(session / "current", str(version))
+    host.files.publish(path, version)
     return True
 
 
@@ -101,7 +170,7 @@ def emit(event, **detail):
     print(json.dumps({"event": event, **detail}), flush=True)
 
 
-def watch(root, session, child, original):
+def watch(host, session, pid, original):
     last = original
     compiled = original[0]
     current = 1
@@ -110,11 +179,11 @@ def watch(root, session, child, original):
     changed_at = time.monotonic()
     dirty = False
     timings = {1: changed_at}
-    while child.poll() is None:
+    while host.running() and not (session / "quit").exists():
         time.sleep(0.075)
-        status = session / "status.json"
-        if status.is_file():
-            state = json.loads(status.read_text(encoding="utf-8"))
+        status = host.files.read("status.json") if previous != attempted else None
+        if status:
+            state = json.loads(status)
             if state["attempt"] > previous:
                 previous = state["attempt"]
                 current = state["active"]
@@ -128,7 +197,7 @@ def watch(root, session, child, original):
                 )
                 emit(
                     result,
-                    pid=child.pid,
+                    pid=pid,
                     active=current,
                     attempt=previous,
                     elapsed_ms=round((time.monotonic() - start) * 1000),
@@ -137,6 +206,7 @@ def watch(root, session, child, original):
                 # library still in use, or one the host has yet to examine.
                 for path in session.glob("rev-*"):
                     if path.name != f"rev-{current}" and int(path.name[4:]) <= previous:
+                        host.files.retire(path)
                         shutil.rmtree(path)
         stamp = fingerprint(build.PROJECT)
         if stamp != last:
@@ -148,19 +218,19 @@ def watch(root, session, child, original):
         dirty = False
         try:
             if compiled != stamp[0]:
-                compile_game(root)
+                host.compile()
                 compiled = stamp[0]
-            if not prepare(root, session, attempted + 1, stamp):
+            if not prepare(host, session, attempted + 1, stamp):
                 continue  # another edit arrived during compilation
             attempted += 1
             timings[attempted] = changed_at
         except (subprocess.SubprocessError, OSError) as error:
             emit("build_failed", active=current, reason=str(error))
-    if child.returncode:
-        raise subprocess.CalledProcessError(child.returncode, child.args)
+    if not previous:
+        raise ValueError("the development host stopped before its first frame")
 
 
-def develop(hidden=False):
+def develop(hidden=False, *, target="desktop", device=None):
     root = build.OUT / "live"
     root.mkdir(parents=True, exist_ok=True)
     with (
@@ -168,40 +238,38 @@ def develop(hidden=False):
         tempfile.TemporaryDirectory(prefix="run-", dir=root) as work,
     ):
         session = Path(work)
-        src = (
-            build.sdl_source()
-            if os.environ.get("RIFT_SDL_SOURCE") or not build.system_sdl()
-            else ""
-        )
-        build.configure("live", {"RIFT_SDL_SOURCE": src, "RIFT_LIVE": "ON"}, "rift_live")
-        # Build from a stable input set. If the first build fails there is no
-        # old instance to retain, so report it and exit.
-        for _ in range(8):
-            stamp = fingerprint(build.PROJECT)
-            compile_game(root)
-            if prepare(root, session, 1, stamp):
-                break
+        if target == "desktop":
+            host = Desktop(session, hidden)
         else:
-            raise ValueError("project kept changing during initial compilation")
-        command = [build.example(root, "rift_live")]
-        if hidden:
-            command.append("--hidden")
-        child = subprocess.Popen(command, cwd=session)
+            from . import mobile
+
+            host = mobile.connect(target, device, session)
         link = root / "session.json"
         try:
-            atomic(link, json.dumps({"directory": session.name, "pid": child.pid}))
-            watch(root, session, child, stamp)
+            host.setup()
+            # Build from a stable input set. There is no old revision to retain
+            # on startup, so fail clearly if these inputs cannot compile.
+            for _ in range(8):
+                stamp = fingerprint(build.PROJECT)
+                host.compile()
+                if prepare(host, session, 1, stamp):
+                    break
+            else:
+                raise ValueError("project kept changing during initial compilation")
+            pid = host.start()
+            info = {"directory": session.name, "pid": pid, "target": target, "device": device}
+            atomic(link, json.dumps(info))
+            watch(host, session, pid, stamp)
         except KeyboardInterrupt:
             pass
         finally:
             link.unlink(missing_ok=True)
-            if child.poll() is None:
-                child.terminate()
-                try:
-                    child.wait(3)
-                except subprocess.TimeoutExpired:
-                    child.kill()
-                    child.wait()
+            # A client can still be collecting the quit acknowledgement.
+            if (session / "quitting").exists():
+                until = time.monotonic() + 2
+                while not (session / "quit").exists() and time.monotonic() < until:
+                    time.sleep(0.02)
+            host.close()
 
 
 def request(op, value=None):
@@ -225,17 +293,22 @@ def request(op, value=None):
         raise ValueError(f"{op} takes no argument")
     nonce = uuid.uuid4().hex
     with locked(folder / "client.lock"):
-        queue = folder / "request"
-        if queue.exists():
-            raise ValueError("the live game is still processing a prior request")
-        atomic(queue, f"{nonce} {op} {arg}")
-        response = folder / "reply.json"
+        if header["target"] == "desktop":
+            files = LocalFiles(folder)
+        else:
+            from . import mobile
+
+            files = mobile.connect(header["target"], header["device"], folder).files
+        if op == "quit":
+            (folder / "quitting").touch()
+        files.send(f"{nonce} {op} {arg}")
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             time.sleep(0.02)
-            if not response.is_file():
+            response = files.read("reply.json")
+            if not response:
                 continue
-            reply = json.loads(response.read_text(encoding="utf-8"))
+            reply = json.loads(response)
             if reply.get("request") != nonce:
                 continue
             del reply["request"]
@@ -243,7 +316,12 @@ def request(op, value=None):
             if op == "capture" and reply["ok"]:
                 output = Path(value)
                 output.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(folder / "capture.png", output)
+                data = files.read("capture.png")
+                if not data or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise ValueError("the host did not provide a valid screenshot")
+                output.write_bytes(data)
                 reply["image"] = str(output)
+            if op == "quit":
+                (folder / "quit").touch()
             return reply
         raise ValueError("live request timed out, inspect the running game before retrying")

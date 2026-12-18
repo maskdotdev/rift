@@ -35,9 +35,12 @@ def args():
     dev.add_argument(
         "--hidden", action="store_true", help="use an invisible window for automated checks"
     )
-    dev.add_argument(
+    target = dev.add_mutually_exclusive_group()
+    target.add_argument(
         "--web", action="store_true", help="serve a hot-reloading WebAssembly preview on loopback"
     )
+    target.add_argument("--ios-sim", metavar="UDID", help="use a booted iOS Simulator")
+    target.add_argument("--android", metavar="SERIAL", help="use a running Android emulator")
     dev.add_argument("--port", type=int, default=0, help="optional local web port")
     live = project_command("live", "control an existing local development window")
     live.add_argument("action", choices=("inspect", "tap", "key", "capture", "quit"))
@@ -105,6 +108,13 @@ def main():
                 web_live.run(option.port)
             elif option.port:
                 raise ValueError("--port requires --web")
+            elif option.android is not None or option.ios_sim is not None:
+                if option.hidden:
+                    raise ValueError("--hidden only applies to a desktop window")
+                if option.ios_sim is not None:
+                    hot.develop(target="ios-sim", device=option.ios_sim)
+                else:
+                    hot.develop(target="android", device=option.android)
             else:
                 hot.develop(option.hidden)
         else:
