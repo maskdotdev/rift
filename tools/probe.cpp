@@ -7,7 +7,6 @@
 #endif
 
 #include <array>
-#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -36,26 +35,6 @@ struct Probe {
     }
 };
 
-bool dimension(Str text, int& out, int minimum = 240, int maximum = 4096) {
-    if (text.empty()) {
-        return false;
-    }
-    int n = 0;
-    auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), n);
-    if (ec != std::errc{} || ptr != text.data() + text.size() || n < minimum || n > maximum) {
-        return false;
-    }
-    out = n;
-    return true;
-}
-bool size(Probe& p, Str word) {
-    const size_t sep = word.find('x');
-    if (sep == Str::npos) {
-        return false;
-    }
-    return dimension(word.substr(0, sep), p.width) && dimension(word.substr(sep + 1), p.height) &&
-           p.width <= p.height * 4 && p.height <= p.width * 4;
-}
 bool check(const Probe& p, Str property, Str value) {
     const auto& app = p.app;
     if (property == "focus") {
@@ -126,13 +105,13 @@ bool step(Probe& p, Str line) {
         }
         app.intent(result.action.target);
     } else if (op == "size") {
-        if (!size(p, arg)) {
+        if (!commands::size(arg, p.width, p.height)) {
             return false;
         }
         app.ui.cancel();
     } else if (op == "wait") {
         int elapsed;
-        if (!dimension(arg, elapsed, 0, 60000)) {
+        if (!commands::number(arg, elapsed, 0, 60000)) {
             return false;
         }
         p.client.advance(uint32_t(elapsed));
@@ -217,7 +196,7 @@ int main(int argc, char** argv) {
         }
         const Str flag = argv[i];
         if (flag == "--size") {
-            if (!size(*p, argv[i + 1])) {
+            if (!commands::size(argv[i + 1], p->width, p->height)) {
                 return usage();
             }
         } else if (flag == "--trace") {

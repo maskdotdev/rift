@@ -1,4 +1,4 @@
-"""Real, hidden SDL window with edits confined to a disposable project."""
+"""Exercise live SDL hosts with edits confined to a disposable project."""
 
 import argparse
 import json
@@ -63,7 +63,32 @@ def verify(folder, target):
 
     try:
         wait("started", timeout=420)
-        request("tap", "act.ember")
+        if target == ["--headless"]:
+            assert request("size", "390x844")["ui"]["bounds_px"] == [0, 0, 390, 844]
+            request("size", "4096x241", success=False)
+            request("wait", "60001", success=False)
+            request("key", "2")
+            request("wait", "250")
+            live = request("capture", str(folder / "before.png"))
+            # Independent replay must produce the same input targets and pixels.
+            trace = subprocess.check_output(
+                [*RIFT, "capture", folder / "replay.png", "--trace", "-", *args],
+                input=b"size 390x844\nkey 2\nwait 250\n",
+                timeout=300,
+            )
+            replay = json.loads(trace)
+            for snapshot in (live, replay):
+                del snapshot["ui"]["revision"]  # Each host repaints at its own cadence.
+            assert live == replay
+            assert (folder / "before.png").read_bytes() == (folder / "replay.png").read_bytes()
+            time.sleep(0.8)  # More than an entire effect duration.
+            request("capture", str(folder / "frozen.png"))
+            assert (folder / "before.png").read_bytes() == (folder / "frozen.png").read_bytes()
+            request("wait", "500")
+            request("capture", str(folder / "after.png"))
+            assert (folder / "before.png").read_bytes() != (folder / "after.png").read_bytes()
+        else:
+            request("tap", "act.ember")
         request("key", "menu")
         request("key", "accept")
         request("tap", "pack.use")
@@ -82,6 +107,8 @@ def verify(folder, target):
         image = folder / "reloaded.png"
         request("capture", str(image))
         assert image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        if target == ["--headless"]:
+            assert request("inspect")["ui"]["bounds_px"] == [0, 0, 390, 844]
 
         # A failed compile does not get a revision. The live session must still
         # accept input while edits are being repaired.
@@ -152,10 +179,11 @@ if __name__ == "__main__":
         raise RuntimeError("run this check without Python -O")
     cli = argparse.ArgumentParser(description=__doc__)
     devices = cli.add_mutually_exclusive_group()
+    devices.add_argument("--headless", action="store_true")
     devices.add_argument("--ios-sim")
     devices.add_argument("--android")
     args = cli.parse_args()
-    target = ["--hidden"]
+    target = ["--headless" if args.headless else "--hidden"]
     if args.android:
         target = ["--android", args.android]
     if args.ios_sim:

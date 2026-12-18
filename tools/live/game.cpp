@@ -187,6 +187,19 @@ bool Control::poll(Module& game, SDL_Renderer* renderer, sdl::Presenter& painter
         ok_ = game.tap(arg);
     } else if (std::strcmp(op, "key") == 0) {
         ok_ = commands::key(game, arg);
+    } else if (manual_clock && std::strcmp(op, "wait") == 0) {
+        int ms;
+        ok_ = commands::number(arg, ms, 0, 60000);
+        if (ok_) {
+            game.advance(uint32_t(ms));
+        }
+    } else if (manual_clock && std::strcmp(op, "size") == 0) {
+        int width, height;
+        auto* window = SDL_GetRenderWindow(renderer);
+        ok_ = window && commands::size(arg, width, height) && SDL_SetWindowSize(window, width, height);
+        if (ok_) {
+            game.ui().cancel();
+        }
     } else if (!ok_) {
         ok_ = commands::pointer(game, game.ui(), op, arg, amount);
     }

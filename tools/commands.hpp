@@ -5,6 +5,32 @@
 // Command names and event semantics are the same in a scripted replay
 // and in the development host. Only the transport and clock differ.
 namespace rift::commands {
+inline bool number(std::string_view text, int& out, int minimum, int maximum) {
+    if (text.empty()) {
+        return false;
+    }
+    int value = 0;
+    const auto* end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end || value < minimum || value > maximum) {
+        return false;
+    }
+    out = value;
+    return true;
+}
+
+inline bool size(std::string_view word, int& width, int& height) {
+    const size_t sep = word.find('x');
+    int w, h;
+    if (sep == std::string_view::npos || !number(word.substr(0, sep), w, 240, 4096) ||
+        !number(word.substr(sep + 1), h, 240, 4096) || w > h * 4 || h > w * 4) {
+        return false;
+    }
+    width = w;
+    height = h;
+    return true;
+}
+
 template <class Driver> bool key(Driver& driver, std::string_view name) {
     struct Binding {
         std::string_view name;
@@ -40,10 +66,8 @@ bool pointer(Driver& driver, const Ui& ui, std::string_view op, std::string_view
     const auto center = c->bounds.center();
     if (op == "wheel" && !amount.empty()) {
         int rows = 0;
-        const auto* end = amount.data() + amount.size();
-        const auto result = std::from_chars(amount.data(), end, rows);
-        return result.ptr == end && result.ec == std::errc{} && rows >= -4096 && rows <= 4096 &&
-               rows != 0 && driver.input({EventKind::wheel, center, 0, 0, float(rows)});
+        return number(amount, rows, -4096, 4096) && rows != 0 &&
+               driver.input({EventKind::wheel, center, 0, 0, float(rows)});
     }
     if (!amount.empty() || (op == "down" && ui.pointer_active())) {
         return false;

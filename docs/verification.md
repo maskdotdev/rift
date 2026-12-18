@@ -29,11 +29,16 @@ revisions and play the repaired game. It also tests focus, state, an invalid
 restored layout and a failed first boot. Use a real video driver.
 
 ```sh
+python3 tests/hot_reload.py --headless
 python3 tests/hot_reload.py --ios-sim "$SIMULATOR_UDID"
 python3 tests/hot_reload.py --android emulator-5554
 ./rift export android
 python3 tests/android.py
 ```
+
+The headless test stops a combat effect at 250 ms, compares its semantic
+state and PNG bytes with an independent replay and checks that only an
+explicit clock step advances the image.
 
 The web checks require Emscripten and Chromium via Python Playwright. The
 four-preview test also requires both named local mobile runtimes. The tests

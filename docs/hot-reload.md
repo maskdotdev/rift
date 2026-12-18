@@ -39,8 +39,9 @@ adb devices
   compiler output, generation counter, model and local request queue. Use
   `./rift live sessions` to list them. End a session with Ctrl+C in its
   terminal or `./rift live quit --target desktop` for a native game.
-* `--hidden` is available for automated desktop tests. The window still
-  requires a video driver. Use `./rift inspect` to avoid opening a window.
+* `--hidden` runs a real desktop renderer in a hidden window. `--headless`
+  runs a separate [software preview with manual time](agents.md#hold-an-exact-animation-frame)
+  without a display server. For one-shot model inspection use `./rift inspect`.
 
 ## What a save does
 

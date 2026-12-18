@@ -93,10 +93,11 @@ class LocalFiles:
 
 
 class Desktop:
-    def __init__(self, session, hidden):
+    def __init__(self, session, hidden, headless):
         self.root = session.parent
         self.files = LocalFiles(session)
         self.hidden = hidden
+        self.headless = headless
         self.child = None
 
     def setup(self):
@@ -105,14 +106,17 @@ class Desktop:
             if os.environ.get("RIFT_SDL_SOURCE") or not build.system_sdl()
             else ""
         )
-        build.configure("live", {"RIFT_SDL_SOURCE": src, "RIFT_LIVE": "ON"}, "rift_live")
+        name = "live/headless" if self.headless else "live"
+        build.configure(name, {"RIFT_SDL_SOURCE": src, "RIFT_LIVE": "ON"}, "rift_live")
 
     def compile(self):
         compile_game(self.root)
 
     def start(self):
         command = [build.example(self.root, "rift_live")]
-        if self.hidden:
+        if self.headless:
+            command.append("--headless")
+        elif self.hidden:
             command.append("--hidden")
         self.child = subprocess.Popen(command, cwd=self.files.folder)
         return self.child.pid
@@ -244,8 +248,8 @@ def develop(hidden=False, *, target="desktop", device=None):
         tempfile.TemporaryDirectory(prefix="run-", dir=root) as work,
     ):
         session = Path(work)
-        if target == "desktop":
-            host = Desktop(session, hidden)
+        if target in ("desktop", "headless"):
+            host = Desktop(session, hidden, target == "headless")
         else:
             from . import mobile
 
@@ -280,7 +284,7 @@ def develop(hidden=False, *, target="desktop", device=None):
 
 
 def sessions(selected):
-    for target in ("desktop", "ios-sim", "android"):
+    for target in ("desktop", "headless", "ios-sim", "android"):
         if selected and selected != target:
             continue
         root = session_root(target)
@@ -316,16 +320,20 @@ def request(op, value=None, target=None, rows=None):
     if not active:
         raise ValueError("no matching live session, start ./rift dev first")
     if len(active) != 1:
-        raise ValueError(
-            "multiple games are running, use --target with desktop, ios-sim or android"
-        )
+        raise ValueError("multiple sessions are running, select one with --target")
     header = active[0]
     root = session_root(header["target"])
     if not re.fullmatch(r"run-[a-z0-9_]+", header["directory"]):
         raise ValueError("invalid session directory")
     folder = root / header["directory"]
     arg = ""
-    if op in ("tap", "key", "down", "move", "up", "wheel"):
+    if op in ("wait", "size"):
+        if header["target"] != "headless":
+            raise ValueError("live wait and size require a --headless session")
+        if not value or not re.fullmatch(r"[0-9x]{1,15}", value):
+            raise ValueError("supply milliseconds for wait or WIDTHxHEIGHT for size")
+        arg = value
+    elif op in ("tap", "key", "down", "move", "up", "wheel"):
         if not value or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,47}", value):
             raise ValueError("supply a valid control id or key")
         arg = value if rows is None else f"{value} {rows}"
@@ -336,7 +344,7 @@ def request(op, value=None, target=None, rows=None):
         raise ValueError(f"{op} takes no argument")
     nonce = uuid.uuid4().hex
     with locked(folder / "client.lock"):
-        if header["target"] == "desktop":
+        if header["target"] in ("desktop", "headless"):
             files = LocalFiles(folder)
         else:
             from . import mobile

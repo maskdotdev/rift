@@ -69,6 +69,9 @@ trusted local game code. Ordinary exports have no Rift module loader.
 
 ## Test without a window
 
+Use `./rift dev --headless` for live edits with a [manually stepped clock](docs/agents.md#hold-an-exact-animation-frame).
+The commands below each run once.
+
 ```sh
 ./rift check --core
 ./rift check --sanitize

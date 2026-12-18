@@ -43,6 +43,14 @@ struct Runtime final {
     uint64_t last_ms = 0;
     bool dirty = true, paused = false, reset_pending = false;
     const char* snapshot = nullptr;
+    bool animating() const {
+#ifdef RIFT_LIVE
+        if (control.manual_clock) {
+            return false;
+        }
+#endif
+        return game.animating();
+    }
     bool load();
     void controllers();
     bool resize();
@@ -181,6 +189,10 @@ bool Runtime::iterate() {
         reset_pending = false;
     }
 #ifdef RIFT_LIVE
+    // Preflight the candidate against the latest safe area on a rotation.
+    if (events.redraw && !resize()) {
+        return false;
+    }
     bool switched = false;
     if (control.poll(game, renderer, painter, textures, display, switched)) {
         dirty = true;
@@ -191,7 +203,7 @@ bool Runtime::iterate() {
         }
     }
 #endif
-    if (game.animating()) {
+    if (animating()) {
         game.advance(elapsed);
         dirty = true;
     }
@@ -263,9 +275,9 @@ bool Runtime::iterate() {
     if (!control.presented(game, port.scale)) {
         return false;
     }
-    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, game.animating() ? "120" : "20");
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : "20");
 #elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SDL_PLATFORM_IOS)
-    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, game.animating() ? "120" : "waitevent");
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : "waitevent");
 #endif
     return true;
 }
@@ -297,7 +309,17 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    SDL_InitFlags systems = SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
+#ifdef RIFT_LIVE
+    const bool headless = argc == 2 && std::strcmp(argv[1], "--headless") == 0;
+    if (headless) {
+        // A deterministic preview must never depend on a monitor or real gamepad.
+        systems = SDL_INIT_VIDEO;
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+        SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE);
+    }
+#endif
+    if (!SDL_Init(systems)) {
         return error();
     }
     auto* rt = new (std::nothrow) Runtime;
@@ -317,7 +339,8 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
     if (!rt->control.start(rt->game)) {
         return error();
     }
-    if (argc == 2 && std::strcmp(argv[1], "--hidden") == 0) {
+    rt->control.manual_clock = headless;
+    if (headless || (argc == 2 && std::strcmp(argv[1], "--hidden") == 0)) {
         flags |= SDL_WINDOW_HIDDEN;
     }
 #endif
@@ -331,7 +354,9 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
     if (!rt->load()) {
         return error();
     }
-    rt->controllers();
+    if (systems & SDL_INIT_GAMEPAD) {
+        rt->controllers();
+    }
     rt->last_ms = SDL_GetTicks();
 #ifdef __EMSCRIPTEN__
     live = rt;

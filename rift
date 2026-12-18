@@ -39,11 +39,16 @@ def args():
     target.add_argument(
         "--web", action="store_true", help="serve a hot-reloading WebAssembly preview on loopback"
     )
+    target.add_argument(
+        "--headless",
+        action="store_true",
+        help="use a software display and a manually stepped clock",
+    )
     target.add_argument("--ios-sim", metavar="UDID", help="use a booted iOS Simulator")
     target.add_argument("--android", metavar="SERIAL", help="use a running Android emulator")
     dev.add_argument("--port", type=int, default=0, help="optional local web port")
     live = project_command("live", "inspect and control native development sessions")
-    live.add_argument("--target", choices=("desktop", "ios-sim", "android"))
+    live.add_argument("--target", choices=("desktop", "headless", "ios-sim", "android"))
     live.add_argument(
         "action",
         choices=(
@@ -55,6 +60,8 @@ def args():
             "up",
             "wheel",
             "key",
+            "size",
+            "wait",
             "capture",
             "quit",
         ),
@@ -128,6 +135,10 @@ def main():
                 web_live.run(option.port)
             elif option.port:
                 raise ValueError("--port requires --web")
+            elif option.headless:
+                if option.hidden:
+                    raise ValueError("--headless already runs without a window")
+                hot.develop(target="headless")
             elif option.android is not None or option.ios_sim is not None:
                 if option.hidden:
                     raise ValueError("--hidden only applies to a desktop window")

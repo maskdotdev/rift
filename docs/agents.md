@@ -80,7 +80,7 @@ again after a scroll because a virtualized control can leave the screen.
 A synthetic release cannot finish a player's physical press. A successful
 reload cancels any active gesture. The next press starts on the new frame.
 
-Use `--target desktop`, `--target ios-sim` or `--target android` when several
+Use `--target desktop`, `--target headless`, `--target ios-sim` or `--target android` when several
 sessions are active. With `--project DIR` pass the same directory to both
 commands. A reply contains `ok`, `pid`, `target`, `attempt`, `active` and
 `state`. A rejected action returns JSON and exit code 1. The native bridge
@@ -92,6 +92,27 @@ In a browser read `window.rift.inspect()`. In a web preview also check
 [web_smoke.py](../tools/web_smoke.py) shows how to drive a browser by ID.
 The exported web snapshot is readable by the page. Avoid exposing sensitive
 application fields in custom game snapshots.
+
+## Hold an exact animation frame
+
+Start `./rift dev --headless`. This live host uses SDL's dummy video driver
+and software renderer, with no real gamepad or wall-clock animation. It
+can run alongside an interactive game. From another terminal run
+
+```sh
+./rift live size 390x844 --target headless
+./rift live key 2 --target headless
+./rift live wait 250 --target headless
+./rift live capture out/ember.png --target headless
+# Edit and save game code. Wait for the reloaded event.
+./rift live capture out/ember-edited.png --target headless
+./rift live quit --target headless
+```
+
+Only this target accepts live `size` and `wait`. They use the same bounds as
+a trace. `wait` advances the game's clock once without sleeping. Repainting
+or compiling does not advance the effect. Preserve the effect's elapsed
+time in your state hooks for it to survive reload.
 
 ## Regression loop
 

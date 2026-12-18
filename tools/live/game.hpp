@@ -51,6 +51,7 @@ class Control final {
               Display display, bool& switched);
     void capture(SDL_Renderer* renderer);
     [[nodiscard]] bool presented(Module& game, float scale);
+    bool manual_clock = false;
     bool quit = false;
 
   private:
