@@ -1,0 +1,368 @@
+"""Local build and export orchestration. Only standard-library modules are required."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = ROOT / "examples/ruins"
+OUT = ROOT / "out"
+WORK = ROOT / ".work"
+PACKAGES = OUT / "packages"
+HOST = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(platform.system(), "other")
+CONSOLES = ("xbox", "ps5", "switch", "switch2")
+TARGETS = ("sdk", "macos", "windows", "linux", "web", "ios", "ios-sim", "android") + CONSOLES
+SDL = "3.4.20"
+SDL_SHA = "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f"
+MINGW_SHA = "d2d3bf3fb97a90b22e908a306d7362631ef1bab229d988fe6669595dc29cd9ed"
+JOBS = min(os.cpu_count() or 2, 8)
+
+
+class Unavailable(RuntimeError):
+    """A missing platform dependency, never a successful export."""
+
+
+def manifest(project):
+    data = json.loads((project / "rift.json").read_text(encoding="utf-8"))
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("id"), str)
+        or not isinstance(data.get("title"), str)
+        or not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", data["id"])
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9 ._'-]*", data["title"])
+    ):
+        raise ValueError(f"check project id and title in {project / 'rift.json'}")
+    if not (project / "project.hpp").is_file() or not (project / "assets").is_dir():
+        raise ValueError("a Rift project needs project.hpp and an assets directory")
+    if not list(project.glob("*.cpp")):
+        raise ValueError("a Rift project needs at least one .cpp file")
+    return data
+
+
+def select_project(directory):
+    # One invocation builds exactly one project. Toolchain caches live in Rift.
+    global PROJECT, OUT, PACKAGES
+    path = directory.expanduser().resolve()
+    manifest(path)
+    if path != PROJECT:
+        PROJECT = path
+        OUT = path / "out"
+        PACKAGES = OUT / "packages"
+
+
+def run(argv, *, output=False, cwd=None, env=None):
+    subprocess.run(
+        [str(x) for x in argv], check=True, cwd=cwd, env=env, stdout=None if output else sys.stderr
+    )
+
+
+def program(directory, name):
+    return directory / (name + ".exe" if HOST == "windows" else name)
+
+
+def example(directory, name):
+    return program(directory / "app", name)
+
+
+def app_executable(directory):
+    if HOST == "macos":
+        return directory / "app/Rift.app/Contents/MacOS/Rift"
+    return example(directory, "Rift")
+
+
+def archive(name, checksum, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    target = destination / name
+    if not target.is_file():
+        url = f"https://github.com/libsdl-org/SDL/releases/download/release-{SDL}/{name}"
+        with tempfile.TemporaryDirectory(dir=destination) as scratch:
+            download = Path(scratch) / name
+            run(
+                [
+                    "curl",
+                    "--fail",
+                    "--silent",
+                    "--show-error",
+                    "--location",
+                    "--retry",
+                    2,
+                    "--max-time",
+                    300,
+                    "-o",
+                    download,
+                    url,
+                ]
+            )
+            if hashlib.sha256(download.read_bytes()).hexdigest() != checksum:
+                raise ValueError(f"download checksum mismatch for {name}")
+            download.replace(target)
+    if hashlib.sha256(target.read_bytes()).hexdigest() != checksum:
+        raise ValueError(f"archive checksum mismatch for {target}")
+    tree = destination / f"SDL3-{SDL}"
+    if not tree.is_dir():
+        with tempfile.TemporaryDirectory(dir=destination) as scratch:
+            with tarfile.open(target) as bundle:
+                if not hasattr(tarfile, "data_filter"):
+                    raise Unavailable("Use Python 3.12+ to extract the SDL source archive safely")
+                bundle.extractall(scratch, filter="data")
+            (Path(scratch) / tree.name).replace(tree)
+    return tree
+
+
+def sdl_source():
+    path = os.environ.get("RIFT_SDL_SOURCE")
+    if path:
+        source = Path(path).expanduser().resolve()
+        if not (source / "include/SDL3/SDL.h").is_file():
+            raise Unavailable(f"invalid RIFT_SDL_SOURCE: {source}")
+        return source
+    return archive(f"SDL3-{SDL}.tar.gz", SDL_SHA, WORK / "vendor")
+
+
+def system_sdl():
+    if os.environ.get("SDL3_DIR") or os.environ.get("RIFT_SYSTEM_SDL"):
+        return True
+    return bool(
+        shutil.which("pkg-config")
+        and subprocess.run(
+            ["pkg-config", "--atleast-version=3.4.0", "sdl3"], check=False
+        ).returncode
+        == 0
+    )
+
+
+def configure(name, settings, target=None, env=None):
+    root = OUT / name
+    if not shutil.which("cmake") or not shutil.which("ninja"):
+        raise Unavailable("CMake 3.22+ and Ninja are required")
+    options = {
+        "CMAKE_BUILD_TYPE": "Release",
+        "RIFT_STRICT": "ON",
+        "RIFT_EXAMPLES": "ON",
+        "RIFT_TESTS": "OFF",
+        "RIFT_SDL": "ON",
+    }
+    options.update(settings)
+    if options["RIFT_EXAMPLES"] == "ON":
+        manifest(PROJECT)
+        options["RIFT_PROJECT_DIR"] = PROJECT
+    cmd = ["cmake", "-S", ROOT, "-B", root, "-G", "Ninja"]
+    cmd.extend(f"-D{key}={value}" for key, value in options.items())
+    run(cmd, env=env)
+    cmd = ["cmake", "--build", root, "--parallel", JOBS]
+    if target:
+        cmd += ["--target", target]
+    run(cmd, env=env)
+    return root
+
+
+def native(name, *, core=False, headless=False, sanitize=False, tools=False, target=None):
+    if sanitize and HOST == "windows":
+        raise Unavailable("the ASan+UBSan profile requires a Unix Clang or GCC toolchain")
+    needs_sdl = not (core or headless)
+    src = ""
+    if needs_sdl and (os.environ.get("RIFT_SDL_SOURCE") or not system_sdl()):
+        src = sdl_source()
+    return configure(
+        name,
+        {
+            "CMAKE_BUILD_TYPE": "Debug" if sanitize else "Release",
+            "RIFT_TESTS": "OFF" if tools else "ON",
+            "RIFT_TOOLS": "ON" if tools else "OFF",
+            "RIFT_EXAMPLES": "OFF" if core or tools else "ON",
+            "RIFT_SDL": "ON" if needs_sdl and not tools else "OFF",
+            "RIFT_SDL_SOURCE": src,
+            "RIFT_SANITIZE": "ON" if sanitize else "OFF",
+        },
+        target,
+    )
+
+
+def web_env():
+    env = os.environ.copy()
+    if not shutil.which("emcc"):
+        root = Path(env.get("EMSDK", WORK / "tools/emsdk"))
+        base = root / "upstream/emscripten"
+        if not base.is_dir():
+            raise Unavailable("Activate Emscripten first. See docs/targets.md.")
+        node = next((root / "node").glob("*/bin"), None)
+        paths = [str(base), str(root)]
+        if node:
+            paths.append(str(node))
+        env["PATH"] = os.pathsep.join(paths + [env["PATH"]])
+        env["EMSDK"] = str(root)
+        env["EM_CONFIG"] = str(root / ".emscripten")
+    emcc = shutil.which("emcc", path=env["PATH"])
+    if not emcc:
+        raise Unavailable("emcc was not found")
+    return env, Path(emcc).resolve().parent / "cmake/Modules/Platform/Emscripten.cmake"
+
+
+def folder(target):
+    out = PACKAGES / target
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def android():
+    env = os.environ.copy()
+    if HOST == "macos":
+        jbr = "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+        if Path(jbr).is_dir():
+            env.setdefault("JAVA_HOME", jbr)
+        env.setdefault("ANDROID_HOME", str(Path.home() / "Library/Android/sdk"))
+    if not (env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")):
+        raise Unavailable("set ANDROID_HOME to the Android SDK directory")
+    gradle = env.get("RIFT_GRADLE")
+    if not gradle:
+        glob = "gradle-8.14.3-bin/*/gradle-8.14.3/bin/gradle" + (
+            ".bat" if HOST == "windows" else ""
+        )
+        cached = next((Path.home() / ".gradle/wrapper/dists").glob(glob), None)
+        gradle = cached or shutil.which("gradle")
+    if not gradle:
+        raise Unavailable("set RIFT_GRADLE to Gradle 8.14.3")
+    run(
+        [
+            gradle,
+            "-p",
+            ROOT / "hosts/android",
+            "--no-daemon",
+            "--max-workers=4",
+            "-PsdlSource=" + str(sdl_source()),
+            "-PriftProject=" + str(PROJECT),
+            "-PriftOut=" + str(OUT),
+            "assembleDebug",
+        ],
+        env=env,
+    )
+    path = OUT / "android/outputs/apk/debug/RiftRuins-debug.apk"
+    return Path(shutil.copy2(path, folder("android") / "Rift-debug.apk"))
+
+
+def windows_cross():
+    zig = os.environ.get("RIFT_ZIG") or shutil.which("zig")
+    if not zig:
+        zig = next((WORK / "qa/lib").glob("python*/site-packages/ziglang/zig"), None)
+    if not zig:
+        raise Unavailable("use Zig 0.14.1, set RIFT_ZIG, or supply a Windows CMake toolchain")
+    dev = archive(f"SDL3-devel-{SDL}-mingw.tar.gz", MINGW_SHA, WORK / "mingw")
+    sdk = dev / "x86_64-w64-mingw32"
+    dest = folder("windows")
+    config = manifest(PROJECT)
+    sources = [ROOT / "src" / (f + ".cpp") for f in ("geometry", "input", "scene", "text", "ui")]
+    sources += [ROOT / "hosts/sdl" / (f + ".cpp") for f in ("presenter", "input", "inbox")]
+    sources += [ROOT / "hosts/sdl/main.cpp", *sorted(PROJECT.glob("*.cpp"))]
+    work = OUT / "win64"
+    work.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "ZIG_GLOBAL_CACHE_DIR": str(WORK / "zigcache")}
+    run(
+        [
+            zig,
+            "c++",
+            "-target",
+            "x86_64-windows-gnu",
+            "-std=c++20",
+            "-O2",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-ffp-contract=off",
+            "-I",
+            ROOT / "include",
+            "-I",
+            ROOT / "hosts/sdl/include",
+            "-I",
+            PROJECT,
+            '-DRIFT_TITLE="' + config["title"] + '"',
+            '-DRIFT_APP_ID="' + config["id"] + '"',
+            "-isystem",
+            sdk / "include",
+            *sources,
+            sdk / "lib/libSDL3.dll.a",
+            "-Wl,--subsystem,windows",
+            "-o",
+            work / "Rift.exe",
+        ],
+        env=env,
+    )
+    shutil.copy2(work / "Rift.exe", dest)
+    shutil.copy2(sdk / "bin/SDL3.dll", dest)
+    shutil.copytree(PROJECT / "assets", dest / "assets", dirs_exist_ok=True)
+    return dest
+
+
+def export(target, toolchain=None):
+    if target in CONSOLES:
+        # Official toolchains and outputs stay in the authorized project's own tree.
+        raise Unavailable(
+            f"{target} requires a licensed, external platform host. No public exporter "
+            "or placeholder binary is available. See docs/targets.md."
+        )
+    if target == "sdk":
+        root = configure("sdk", {"RIFT_SDL": "OFF", "RIFT_EXAMPLES": "OFF"})
+        run(["cmake", "--install", root, "--prefix", folder(target)])
+        return folder(target)
+    if target == "android":
+        return android()
+    if target == "windows" and HOST != "windows" and not toolchain:
+        return windows_cross()
+    opts, env = {}, None
+    if target == "web":
+        env, toolchain = web_env()
+    elif target in ("macos", "ios", "ios-sim"):
+        if HOST != "macos":
+            raise Unavailable("Apple builds require macOS and Xcode")
+        if target == "macos":
+            opts["CMAKE_OSX_DEPLOYMENT_TARGET"] = "13.0"
+        else:
+            opts.update(
+                CMAKE_SYSTEM_NAME="iOS",
+                CMAKE_OSX_ARCHITECTURES=platform.machine() if target == "ios-sim" else "arm64",
+                CMAKE_OSX_DEPLOYMENT_TARGET="15.0",
+                CMAKE_OSX_SYSROOT="iphoneos" if target == "ios" else "iphonesimulator",
+            )
+    elif target != HOST and not toolchain:
+        raise Unavailable(
+            f"Use a {target} host or pass --toolchain with a configured CMake toolchain."
+        )
+    if toolchain:
+        if not toolchain.is_file():
+            raise Unavailable(f"missing toolchain: {toolchain}")
+        opts["CMAKE_TOOLCHAIN_FILE"] = toolchain.resolve()
+    opts["RIFT_SDL_SOURCE"] = sdl_source()
+    root = configure(target, opts, "rift_demo", env)
+    source = root / "app"
+    out = folder(target)
+    if target in ("macos", "ios-sim", "ios"):
+        return shutil.copytree(source / "Rift.app", out / "Rift.app", dirs_exist_ok=True)
+    if target == "web":
+        for name in ("Rift.wasm", "Rift.js", "Rift.data", "index.html"):
+            shutil.copy2(source / name, out)
+    else:
+        shutil.copy2(source / ("Rift.exe" if target == "windows" else "Rift"), out)
+        shutil.copytree(source / "assets", out / "assets", dirs_exist_ok=True)
+    return out
+
+
+def doctor():
+    tools = ("cmake", "ninja", "clang++", "g++", "emcc", "xcodebuild", "adb", "gradle", "zig")
+    return {
+        "host": HOST,
+        "architecture": platform.machine(),
+        "programs": {k: shutil.which(k) for k in tools},
+        "system_sdl": system_sdl(),
+        "sdl_source_version": SDL,
+        "local_emsdk": (WORK / "tools/emsdk/upstream/emscripten/emcc").is_file(),
+        "targets": list(TARGETS),
+        "licensed_external_hosts_only": list(CONSOLES),
+    }

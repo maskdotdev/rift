@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Rift developer entry point. Build chatter goes to stderr, structured output to stdout."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from tools import build
+
+
+def args():
+    parser = argparse.ArgumentParser(prog="rift", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="list target requirements and local tools")
+
+    def project_command(name, help):
+        cmd = commands.add_parser(name, help=help)
+        cmd.add_argument(
+            "--project", type=Path, help="folder containing rift.json (default: The Amber Gate)"
+        )
+        return cmd
+
+    project_command("build", "compile the native runtime and game")
+    project_command("play", "launch the native game")
+    dev = project_command("dev", "watch C++ and assets, hot-swap the running desktop game")
+    dev.add_argument(
+        "--hidden", action="store_true", help="use an invisible window for automated checks"
+    )
+    live = project_command("live", "control an existing local development window")
+    live.add_argument("action", choices=("inspect", "tap", "key", "capture", "quit"))
+    live.add_argument("value", nargs="?")
+    commands.add_parser("bake", help="rebuild the example atlas using SDL3 and FreeType")
+    check = project_command("check", "run tests and scenario replays")
+    check.add_argument("--sanitize", action="store_true", help="ASan and UBSan in Debug")
+    check.add_argument("--core", action="store_true", help="no SDL, display, assets or network")
+    check.add_argument(
+        "--live",
+        action="store_true",
+        help="also exercise real code and asset reloads in a disposable project",
+    )
+    bench = commands.add_parser("bench", help="emit JSON latency samples and allocation counts")
+    bench.add_argument("--samples", type=int, default=5000)
+    bench.add_argument("--budget-us", type=int, default=0, help="fail if any CPU p99 exceeds this")
+    bench.add_argument("--renderer", action="store_true", help="offscreen GPU timings, 500 samples")
+    for name in ("inspect", "replay", "capture"):
+        cmd = project_command(
+            name,
+            {
+                "inspect": "print a JSON snapshot",
+                "replay": "run a trace and check assertions",
+                "capture": "render a PNG and print JSON",
+            }[name],
+        )
+        cmd.add_argument("--size", default="1280x720", help="drawable dimensions in pixels")
+        if name == "replay":
+            cmd.add_argument("trace", help="trace path or - for stdin")
+        else:
+            cmd.add_argument("--trace", help="optional trace path or - for stdin")
+        if name == "capture":
+            cmd.add_argument("output", type=Path)
+    package = project_command("export", "create a local build without submitting it")
+    package.add_argument("target", choices=build.TARGETS)
+    package.add_argument(
+        "--toolchain", type=Path, help="custom CMake toolchain for Linux or Windows"
+    )
+    return parser.parse_args()
+
+
+def main():
+    option = args()
+    command = option.command
+    if getattr(option, "project", None):
+        if command == "export" and option.target == "sdk":
+            raise ValueError("the core SDK is project-independent")
+        if command == "check" and option.core:
+            raise ValueError("--core is project-independent")
+        build.select_project(option.project)
+    if command in ("dev", "live"):
+        from tools import hot
+
+        if command == "dev":
+            hot.develop(option.hidden)
+        else:
+            reply = hot.request(option.action, option.value)
+            print(json.dumps(reply))
+            if not reply["ok"]:
+                sys.exit(1)
+        return
+    if command == "doctor":
+        print(json.dumps(build.doctor(), indent=2))
+        return
+    if command == "export":
+        path = build.export(option.target, option.toolchain)
+        print(json.dumps({"target": option.target, "path": str(path)}))
+        return
+    if command == "bake":
+        root = build.native("tools", tools=True, target="rift_bake")
+        build.run([build.program(root, "rift_bake")], cwd=build.ROOT / "examples/ruins")
+        return
+    if command == "check":
+        if option.live and (option.core or option.project):
+            raise ValueError("the live regression uses the bundled game and SDL")
+        name = "core-only" if option.core else "native"
+        name += "-san" if option.sanitize else ""
+        root = build.native(name, core=option.core, sanitize=option.sanitize)
+        build.run(["ctest", "--test-dir", root, "--output-on-failure"], output=True)
+        if option.live:
+            build.run([sys.executable, build.ROOT / "tests/hot_reload.py"], output=True)
+        return
+    if command == "bench" and not option.renderer:
+        root = build.native("cpu", headless=True, target="rift_bench")
+        build.run(
+            [build.example(root, "rift_bench"), option.samples, option.budget_us], output=True
+        )
+        return
+    if command in ("inspect", "replay", "capture"):
+        gpu = command == "capture"
+        root = build.native("native" if gpu else "cpu", headless=not gpu, target="rift_probe")
+        argv = [build.example(root, "rift_probe"), "--size", option.size]
+        if option.trace:
+            argv += ["--trace", option.trace]
+        if gpu:
+            option.output.parent.mkdir(parents=True, exist_ok=True)
+            argv += ["--capture", option.output]
+        build.run(argv, output=True)
+        return
+    if command == "bench":
+        root = build.native("native", target="rift_render_bench")
+        build.run([build.example(root, "rift_render_bench")], output=True)
+        return
+    root = build.native("native", target="rift_demo")
+    if command == "play":
+        exe = build.app_executable(root)
+        os.execv(exe, [str(exe)])
+    print(build.app_executable(root))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except build.Unavailable as e:
+        print("rift:", e, file=sys.stderr)
+        sys.exit(3)
+    except subprocess.CalledProcessError as e:
+        sys.exit(e.returncode or 1)
+    except (OSError, ValueError) as e:
+        print("rift:", e, file=sys.stderr)
+        sys.exit(2)

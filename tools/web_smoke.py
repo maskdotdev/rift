@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Exercise the compiled WebAssembly game in an isolated Chromium process."""
+
 import argparse
+import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import threading
 
 from playwright.sync_api import sync_playwright
 
@@ -33,19 +34,26 @@ def smoke(root: Path, evidence: Path):
 
             def capture(name):
                 # Copy the composed page only after the game's frame reaches the compositor.
-                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))")
+                page.evaluate(
+                    "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))"
+                )
                 data = page.screenshot(path=evidence / (name + ".png"))
                 if len(data) < 30000:
                     raise RuntimeError("blank or incomplete frame " + name)
                 return data
 
             def expect(condition):
-                page.wait_for_function("() => { const s = window.rift.inspect(); return s && "
-                                       "s.ui.error === 'ok' && (" + condition + "); }")
+                page.wait_for_function(
+                    "() => { const s = window.rift.inspect(); return s && "
+                    "s.ui.error === 'ok' && (" + condition + "); }"
+                )
 
             def tap(key):
-                rect = page.evaluate("""key => window.rift.inspect().ui.controls
-                    .find(c => c.id === key && c.enabled)?.rect_px""", key)
+                rect = page.evaluate(
+                    """key => window.rift.inspect().ui.controls
+                    .find(c => c.id === key && c.enabled)?.rect_px""",
+                    key,
+                )
                 if not rect:
                     raise AssertionError("control missing or disabled: " + key)
                 x, y, w, h = rect

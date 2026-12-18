@@ -1,0 +1,142 @@
+"""Real, hidden SDL window with edits confined to a disposable project."""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RIFT = [sys.executable, str(ROOT / "rift")]
+
+
+def verify(folder):
+    project = folder / "test game"
+    shutil.copytree(
+        ROOT / "examples/ruins", project, ignore=shutil.ignore_patterns("out", "art", "fonts")
+    )
+    args = ["--project", str(project)]
+    log = folder / "events.jsonl"
+    with log.open("w") as output:
+        process = subprocess.Popen([*RIFT, "dev", "--hidden", *args], stdout=output)
+    first = None
+    seen = []
+
+    def wait(event, timeout=30):
+        nonlocal first
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and process.poll() is None:
+            lines = log.read_text(encoding="utf-8").splitlines()
+            if len(lines) > len(seen):
+                item = json.loads(lines[len(seen)])
+                seen.append(item)
+                assert item["event"] == event, item
+                if first is None:
+                    first = item["pid"]
+                assert item.get("pid", first) == first
+                return item
+            time.sleep(0.05)
+        raise RuntimeError(f"waiting for {event}, host exited with {process.poll()}")
+
+    def request(*command, success=True):
+        reply = subprocess.run(
+            [*RIFT, "live", *command, *args], check=False, stdout=subprocess.PIPE, timeout=10
+        )
+        assert reply.returncode == (0 if success else 1), command
+        item = json.loads(reply.stdout)
+        assert item["pid"] == first and item["ok"] == success, item
+        return item["state"]
+
+    def ring_label():
+        state = request("inspect")
+        assert (state["page"], state["equipped"], state["hero"], state["foe"], state["turns"]) == (
+            "pack",
+            "gear.ring",
+            71,
+            138,
+            1,
+        )
+        return next(x["label"] for x in state["ui"]["controls"] if x["id"] == "gear.ring")
+
+    try:
+        wait("started", timeout=240)
+        request("tap", "act.ember")
+        request("key", "menu")
+        request("key", "accept")
+        request("tap", "pack.use")
+        request("tap", "pack.use", success=False)
+        request("key", "next")
+        focus = request("inspect")["ui"]["focus"]
+        assert ring_label() == "Oathkeeper"
+        header = project / "app.hpp"
+        original = header.read_text(encoding="utf-8")
+        header.write_text(original.replace("Oathkeeper", "Riftkeeper"), encoding="utf-8")
+        wait("reloaded")
+        assert ring_label() == "Riftkeeper"
+        assert request("inspect")["ui"]["focus"] == focus
+        image = folder / "reloaded.png"
+        request("capture", str(image))
+        assert image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+        # A failed compile does not get a revision. The live session must still
+        # accept input while edits are being repaired.
+        header.write_text(original + "\n#error deliberate_reload_test\n", encoding="utf-8")
+        wait("build_failed")
+        request("key", "previous")
+        assert ring_label() == "Riftkeeper"
+
+        header.write_text(
+            original.replace("state_schema = 1", "state_schema = 2"), encoding="utf-8"
+        )
+        wait("rejected")
+        assert ring_label() == "Riftkeeper"
+        header.write_text(original, encoding="utf-8")
+        wait("reloaded")
+        assert ring_label() == "Oathkeeper"
+
+        # The standalone boot probe can draw this module. The actual session
+        # must reject it because the saved page is the inventory.
+        code = project / "app.cpp"
+        old = code.read_text(encoding="utf-8")
+        code.write_text(
+            old.replace(
+                "paint(*this, v);",
+                "if (model.page == Page::pack) ui.reject(Error::layout); else paint(*this, v);",
+            ),
+            encoding="utf-8",
+        )
+        wait("rejected")
+        assert ring_label() == "Oathkeeper"
+        code.write_text(old, encoding="utf-8")
+        wait("reloaded")
+
+        asset = project / "assets/court.png"
+        png = asset.read_bytes()
+        asset.write_bytes(b"corrupt")
+        wait("rejected")
+        assert ring_label() == "Oathkeeper"
+        asset.write_bytes(png)
+        wait("reloaded")
+        assert request("tap", "pack.close")["page"] == "field"
+        assert request("tap", "act.strike")["foe"] == 113
+        request("quit")
+        assert process.wait(timeout=10) == 0
+        print(json.dumps({"schema": 1, "same_process": True, "events": seen}))
+    finally:
+        if process.poll() is None:
+            try:
+                request("quit")
+                process.wait(timeout=5)
+            except (subprocess.SubprocessError, OSError, ValueError, AssertionError):
+                process.terminate()
+                process.wait(timeout=5)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("run this check without Python -O")
+    (ROOT / ".work").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="test-live-", dir=ROOT / ".work") as work:
+        verify(Path(work))
