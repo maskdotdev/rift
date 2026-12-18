@@ -42,8 +42,9 @@ def args():
     target.add_argument("--ios-sim", metavar="UDID", help="use a booted iOS Simulator")
     target.add_argument("--android", metavar="SERIAL", help="use a running Android emulator")
     dev.add_argument("--port", type=int, default=0, help="optional local web port")
-    live = project_command("live", "control an existing local development window")
-    live.add_argument("action", choices=("inspect", "tap", "key", "capture", "quit"))
+    live = project_command("live", "inspect and control native development sessions")
+    live.add_argument("--target", choices=("desktop", "ios-sim", "android"))
+    live.add_argument("action", choices=("sessions", "inspect", "tap", "key", "capture", "quit"))
     live.add_argument("value", nargs="?")
     commands.add_parser("bake", help="rebuild the example atlas using SDL3 and FreeType")
     check = project_command("check", "run tests and scenario replays")
@@ -118,7 +119,7 @@ def main():
             else:
                 hot.develop(option.hidden)
         else:
-            reply = hot.request(option.action, option.value)
+            reply = hot.request(option.action, option.value, option.target)
             print(json.dumps(reply))
             if not reply["ok"]:
                 sys.exit(1)

@@ -67,7 +67,9 @@ class Mobile:
         )
 
     def setup_probe(self):
-        self.probe = build.native("live/probe", headless=True, target="rift_probe")
+        self.probe = build.native(
+            "live/probe-" + self.session.parent.name, headless=True, target="rift_probe"
+        )
 
 
 class Simulator(Mobile):

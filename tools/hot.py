@@ -230,8 +230,13 @@ def watch(host, session, pid, original):
         raise ValueError("the development host stopped before its first frame")
 
 
+def session_root(target):
+    base = build.OUT / "live"
+    return base if target == "desktop" else base / target
+
+
 def develop(hidden=False, *, target="desktop", device=None):
-    root = build.OUT / "live"
+    root = session_root(target)
     root.mkdir(parents=True, exist_ok=True)
     with (
         locked(root / "watcher.lock"),
@@ -245,6 +250,7 @@ def develop(hidden=False, *, target="desktop", device=None):
 
             host = mobile.connect(target, device, session)
         link = root / "session.json"
+        link.unlink(missing_ok=True)
         try:
             host.setup()
             # Build from a stable input set. There is no old revision to retain
@@ -272,12 +278,43 @@ def develop(hidden=False, *, target="desktop", device=None):
             host.close()
 
 
-def request(op, value=None):
-    root = build.OUT / "live"
-    link = root / "session.json"
-    if not link.is_file():
-        raise ValueError("no live session, start ./rift dev first")
-    header = json.loads(link.read_text(encoding="utf-8"))
+def sessions(selected):
+    for target in ("desktop", "ios-sim", "android"):
+        if selected and selected != target:
+            continue
+        root = session_root(target)
+        link = root / "session.json"
+        if not link.is_file():
+            continue
+        try:
+            with locked(root / "watcher.lock"):
+                continue  # A hard kill can leave an old session pointer.
+        except ValueError:
+            pass
+        try:
+            header = json.loads(link.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        if header.get("target") != target:
+            raise ValueError("invalid live target")
+        yield header
+
+
+def request(op, value=None, target=None):
+    active = list(sessions(target))
+    if op == "sessions":
+        if value:
+            raise ValueError("sessions takes no argument")
+        listing = [{k: item[k] for k in ("target", "pid", "device")} for item in active]
+        return {"ok": True, "sessions": listing}
+    if not active:
+        raise ValueError("no matching live session, start ./rift dev first")
+    if len(active) != 1:
+        raise ValueError(
+            "multiple games are running, use --target with desktop, ios-sim or android"
+        )
+    header = active[0]
+    root = session_root(header["target"])
     if not re.fullmatch(r"run-[a-z0-9_]+", header["directory"]):
         raise ValueError("invalid session directory")
     folder = root / header["directory"]
@@ -313,6 +350,7 @@ def request(op, value=None):
                 continue
             del reply["request"]
             reply["pid"] = header["pid"]
+            reply["target"] = header["target"]
             if op == "capture" and reply["ok"]:
                 output = Path(value)
                 output.parent.mkdir(parents=True, exist_ok=True)
