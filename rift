@@ -74,6 +74,8 @@ def args():
             cmd.add_argument("--trace", help="optional trace path or - for stdin")
         if name == "capture":
             cmd.add_argument("output", type=Path)
+    verify = project_command("verify", "compare a local export with its file manifest")
+    verify.add_argument("target", choices=build.TARGETS)
     package = project_command("export", "create a local build without submitting it")
     package.add_argument("target", choices=build.TARGETS)
     package.add_argument(
@@ -119,6 +121,9 @@ def main():
         return
     if command == "doctor":
         print(json.dumps(build.doctor(), indent=2))
+        return
+    if command == "verify":
+        print(json.dumps(build.verify(option.target)))
         return
     if command == "export":
         path = build.export(option.target, option.toolchain)

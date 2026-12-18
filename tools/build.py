@@ -208,13 +208,7 @@ def web_env():
     return env, Path(emcc).resolve().parent / "cmake/Modules/Platform/Emscripten.cmake"
 
 
-def folder(target):
-    out = PACKAGES / target
-    out.mkdir(parents=True, exist_ok=True)
-    return out
-
-
-def android():
+def android(out):
     env = os.environ.copy()
     if HOST == "macos":
         jbr = "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -247,10 +241,10 @@ def android():
         env=env,
     )
     path = OUT / "android/outputs/apk/debug/RiftRuins-debug.apk"
-    return Path(shutil.copy2(path, folder("android") / "Rift-debug.apk"))
+    return Path(shutil.copy2(path, out / "Rift-debug.apk"))
 
 
-def windows_cross():
+def windows_cross(dest):
     zig = os.environ.get("RIFT_ZIG") or shutil.which("zig")
     if not zig:
         zig = next((WORK / "qa/lib").glob("python*/site-packages/ziglang/zig"), None)
@@ -258,7 +252,6 @@ def windows_cross():
         raise Unavailable("use Zig 0.14.1, set RIFT_ZIG, or supply a Windows CMake toolchain")
     dev = archive(f"SDL3-devel-{SDL}-mingw.tar.gz", MINGW_SHA, WORK / "mingw")
     sdk = dev / "x86_64-w64-mingw32"
-    dest = folder("windows")
     config = manifest(PROJECT)
     sources = [ROOT / "src" / (f + ".cpp") for f in ("geometry", "input", "scene", "text", "ui")]
     sources += [ROOT / "hosts/sdl" / (f + ".cpp") for f in ("presenter", "input", "inbox")]
@@ -301,7 +294,7 @@ def windows_cross():
     return dest
 
 
-def export(target, toolchain=None):
+def stage(target, toolchain, out):
     if target in CONSOLES:
         # Official toolchains and outputs stay in the authorized project's own tree.
         raise Unavailable(
@@ -310,12 +303,12 @@ def export(target, toolchain=None):
         )
     if target == "sdk":
         root = configure("sdk", {"RIFT_SDL": "OFF", "RIFT_EXAMPLES": "OFF"})
-        run(["cmake", "--install", root, "--prefix", folder(target)])
-        return folder(target)
+        run(["cmake", "--install", root, "--prefix", out])
+        return out
     if target == "android":
-        return android()
+        return android(out)
     if target == "windows" and HOST != "windows" and not toolchain:
-        return windows_cross()
+        return windows_cross(out)
     opts, env = {}, None
     if target == "web":
         env, toolchain = web_env()
@@ -324,6 +317,7 @@ def export(target, toolchain=None):
             raise Unavailable("Apple builds require macOS and Xcode")
         if target == "macos":
             opts["CMAKE_OSX_DEPLOYMENT_TARGET"] = "13.0"
+            opts["CMAKE_OSX_ARCHITECTURES"] = "arm64;x86_64"
         else:
             opts.update(
                 CMAKE_SYSTEM_NAME="iOS",
@@ -342,16 +336,109 @@ def export(target, toolchain=None):
     opts["RIFT_SDL_SOURCE"] = sdl_source()
     root = configure(target, opts, "rift_demo", env)
     source = root / "app"
-    out = folder(target)
     if target in ("macos", "ios-sim", "ios"):
-        return shutil.copytree(source / "Rift.app", out / "Rift.app", dirs_exist_ok=True)
+        bundle = shutil.copytree(source / "Rift.app", out / "Rift.app")
+        # Only current assets may ship, even if an incremental bundle retained an old file.
+        assets = bundle / ("Contents/Resources/assets" if target == "macos" else "assets")
+        if assets.is_dir():
+            shutil.rmtree(assets)
+        shutil.copytree(PROJECT / "assets", assets)
+        if target == "macos":
+            # Local ad-hoc signing binds the actual Info.plist and resource envelope.
+            # Never select a signing identity or submit anything to a service.
+            run(["codesign", "--force", "--sign", "-", "--timestamp=none", bundle])
+            run(["codesign", "--verify", "--deep", "--strict", bundle])
+        return bundle
     if target == "web":
         for name in ("Rift.wasm", "Rift.js", "Rift.data", "index.html"):
             shutil.copy2(source / name, out)
     else:
         shutil.copy2(source / ("Rift.exe" if target == "windows" else "Rift"), out)
-        shutil.copytree(source / "assets", out / "assets", dirs_exist_ok=True)
+        shutil.copytree(PROJECT / "assets", out / "assets")
     return out
+
+
+def file_index(folder):
+    files = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"unexpected symlink in package: {path}")
+        if path.is_file() and path != folder / "rift-package.json":
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(block)
+            files[path.relative_to(folder).as_posix()] = {
+                "bytes": path.stat().st_size,
+                "sha256": digest.hexdigest(),
+            }
+    return files
+
+
+def verify(target):
+    root = PACKAGES / target
+    if root.is_symlink() or (root / "rift-package.json").is_symlink():
+        raise ValueError("unexpected link in package")
+    info = json.loads((root / "rift-package.json").read_text(encoding="utf-8"))
+    if (
+        not isinstance(info, dict)
+        or info.get("schema") != 1
+        or info.get("target") != target
+        or not isinstance(info.get("files"), dict)
+        or not info["files"]
+    ):
+        raise ValueError(f"invalid package manifest for {target}")
+    expected = info["files"]
+    actual = file_index(root)
+    if actual != expected:
+        changes = [
+            name
+            for name in sorted(actual.keys() | expected.keys())
+            if actual.get(name) != expected.get(name)
+        ]
+        raise ValueError("package mismatch: " + ", ".join(changes[:8]))
+    if target == "macos" and HOST == "macos":
+        run(["codesign", "--verify", "--deep", "--strict", root / "Rift.app"])
+    return {
+        "schema": 1,
+        "target": target,
+        "files": len(actual),
+        "bytes": sum(f["bytes"] for f in actual.values()),
+        "verified": True,
+    }
+
+
+def export(target, toolchain=None):
+    if target not in TARGETS:
+        raise ValueError("unknown target")
+    if toolchain and target not in ("windows", "linux"):
+        raise ValueError("custom toolchains are supported for Linux and Windows")
+    PACKAGES.mkdir(parents=True, exist_ok=True)
+    dest = PACKAGES / target
+    if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
+        raise ValueError(f"unexpected package path: {dest}")
+    with tempfile.TemporaryDirectory(prefix=f".{target}-", dir=PACKAGES) as temp:
+        staging = Path(temp) / "next"
+        staging.mkdir()
+        entry = stage(target, toolchain, staging)
+        relative = entry.relative_to(staging)
+        files = file_index(staging)
+        if not files or not entry.exists():
+            raise ValueError(f"incomplete {target} build")
+        info = {"schema": 1, "target": target, "entry": relative.as_posix(), "files": files}
+        (staging / "rift-package.json").write_text(
+            json.dumps(info, indent=2) + "\n", encoding="utf-8"
+        )
+        previous = Path(temp) / "previous"
+        if dest.exists():
+            dest.rename(previous)
+        try:
+            staging.rename(dest)
+        except OSError:
+            if previous.exists():
+                previous.rename(dest)
+            raise
+    return dest / relative
 
 
 def doctor():
