@@ -126,6 +126,20 @@ two. It accepts schema one by restoring all game state and ending the effect
 whose skill was unknown. An incompatible change with no conversion requires
 a deliberate restart. This short-lived handoff has no durable save-file guarantee.
 
+### Change a rule during combat
+
+In the [browser test](../tests/browser_reload.py), the player equips
+Oathkeeper, strikes for 25 damage and reopens the pack. One C++ edit changes
+the name to Riftkeeper and the attack bonus from 9 to 14. The pack stays
+open with the ring equipped. The next strike deals 30. The
+[recorded session](evidence/gear-edit.json) shows the health, energy,
+turn count and active revision at each step in a separate run.
+
+The example treats the item table order as part of its state schema.
+Changing names and power values is safe. Reordering, removing or inserting
+entries needs a new schema and an inventory migration. For a changing
+catalog, save stable item IDs and quantities and resolve them on restore.
+
 ## Boundaries
 
 * CMake compiles top-level `.cpp` files. Watched includes are `.h`, `.hpp`,

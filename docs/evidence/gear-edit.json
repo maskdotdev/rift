@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "source": "The Amber Gate \u00b7 Chromium WebAssembly preview",
+  "same_document": true,
+  "edit": {
+    "before": "\"Oathkeeper\", \"+9 strike damage\", 8, Group::gear, 9",
+    "after": "\"Riftkeeper\", \"+14 strike damage\", 8, Group::gear, 14"
+  },
+  "timeline": [
+    {
+      "event": "equipped",
+      "elapsed": 2.586,
+      "status": {
+        "active": 1,
+        "attempted": 1,
+        "error": "",
+        "build": "published"
+      },
+      "hero": 86,
+      "foe": 180,
+      "equipped": "gear.ring",
+      "page": "pack",
+      "turns": 0,
+      "energy": 68,
+      "ring": "Oathkeeper"
+    },
+    {
+      "event": "first_strike",
+      "elapsed": 4.045,
+      "status": {
+        "active": 1,
+        "attempted": 1,
+        "error": "",
+        "build": "published"
+      },
+      "hero": 71,
+      "foe": 155,
+      "equipped": "gear.ring",
+      "page": "field",
+      "turns": 1,
+      "energy": 80
+    },
+    {
+      "event": "before_save",
+      "elapsed": 5.168,
+      "status": {
+        "active": 1,
+        "attempted": 1,
+        "error": "",
+        "build": "published"
+      },
+      "hero": 71,
+      "foe": 155,
+      "equipped": "gear.ring",
+      "page": "pack",
+      "turns": 1,
+      "energy": 80,
+      "ring": "Oathkeeper"
+    },
+    {
+      "event": "reloaded",
+      "elapsed": 8.533,
+      "status": {
+        "active": 2,
+        "attempted": 2,
+        "error": "",
+        "build": "published"
+      },
+      "hero": 71,
+      "foe": 155,
+      "equipped": "gear.ring",
+      "page": "pack",
+      "turns": 1,
+      "energy": 80,
+      "ring": "Riftkeeper"
+    },
+    {
+      "event": "second_strike",
+      "elapsed": 12.127,
+      "status": {
+        "active": 2,
+        "attempted": 2,
+        "error": "",
+        "build": "published"
+      },
+      "hero": 56,
+      "foe": 125,
+      "equipped": "gear.ring",
+      "page": "field",
+      "turns": 2,
+      "energy": 80
+    }
+  ]
+}
