@@ -237,7 +237,7 @@ def android_env():
     return env
 
 
-def android_apk(*, live_abi=None):
+def android_build(*, live_abi=None):
     env = android_env()
     folder = OUT / "live/android-host" if live_abi else OUT
     gradle = env.get("RIFT_GRADLE")
@@ -261,10 +261,11 @@ def android_apk(*, live_abi=None):
             "-PriftOut=" + str(folder),
             *(["-PriftLive=true", "-PriftAbi=" + live_abi] if live_abi else []),
             "assembleDebug",
+            *([] if live_abi else ["bundleRelease"]),
         ],
         env=env,
     )
-    return folder / "android/outputs/apk/debug/RiftRuins-debug.apk"
+    return folder / "android/outputs"
 
 
 def zig_path():
@@ -328,7 +329,9 @@ def stage(target, toolchain, out):
         run(["cmake", "--install", root, "--prefix", out])
         return out
     if target == "android":
-        return Path(shutil.copy2(android_apk(), out / "Rift-debug.apk"))
+        outputs = android_build()
+        shutil.copy2(outputs / "bundle/release/Rift-release.aab", out)
+        return Path(shutil.copy2(outputs / "apk/debug/Rift-debug.apk", out))
     if target == "windows" and HOST != "windows" and not toolchain:
         return windows_cross(out)
     opts, env = {}, None

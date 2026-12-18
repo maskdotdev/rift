@@ -23,7 +23,7 @@ folders, never in a generated package.
 | `web` | `index.html`, `Rift.js`, `Rift.wasm` and `Rift.data` | Emscripten with Node and WebGL 2. Uses a fixed 64 MiB WebAssembly memory. Serve the folder over HTTP. |
 | `ios-sim` | `Rift.app` | macOS, Xcode and an installed iOS Simulator runtime. Targets the host CPU. |
 | `ios` | `Rift.app` | Xcode, arm64, iOS 15+. This is a device build without distribution signing, provisioning or an IPA. |
-| `android` | `Rift-debug.apk` | Android SDK 36, NDK 29.0.14206865, CMake 3.22.1, AGP 8.13.0, Gradle 8.14.3 and a compatible JDK. Minimum API 26. Debug APK for arm64-v8a and x86_64. |
+| `android` | `Rift-debug.apk` and `Rift-release.aab` | Android SDK 36, NDK 29.0.14206865, CMake 3.22.1, AGP 8.13.0, Gradle 8.14.3 and a compatible JDK. Minimum API 26. Debug APK and unsigned release bundle for arm64-v8a and x86_64. |
 
 Python 3.12+ is recommended for the CLI. C++20, CMake and Ninja are required.
 A system SDL3 3.4 installation is sufficient for local play, captures and
@@ -40,7 +40,12 @@ Rebuilding a font or the example atlas additionally requires FreeType.
 * **Android** Set `ANDROID_HOME` and `JAVA_HOME`. On macOS the CLI checks the
   usual SDK and Android Studio JBR locations. Use `RIFT_GRADLE` for a Gradle
   executable outside PATH and the wrapper cache. The Android host uses the
-  SDL Java activity from the selected source tree.
+  SDL Java activity from the selected source tree. Install the APK on a test
+  device. The [release bundle](https://developer.android.com/build/building-cmdline)
+  still needs your release checks and signing. `python3 tests/android.py`
+  compares the packaged assets with the project, checks the two CPU
+  architectures and verifies [16 KiB ELF alignment](https://developer.android.com/guide/practices/page-sizes).
+  Supply `--project DIR` for an external project.
 * **Cross-builds** Set `RIFT_ZIG` to Zig 0.14.1 or put `zig` on PATH. Linux
   cross-builds on macOS use `bsdtar` and the [pinned Debian X11 headers](../cmake/linux-x64.lock).
   `RIFT_LINUX_SYSROOT` can point to a compatible existing root. To select

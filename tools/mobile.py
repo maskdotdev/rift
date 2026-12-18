@@ -171,7 +171,8 @@ class Android(Mobile):
             "rift_module",
         )
         self.setup_probe()
-        self.adb("install", "-r", build.android_apk(live_abi=abi), timeout=120)
+        outputs = build.android_build(live_abi=abi)
+        self.adb("install", "-r", outputs / "apk/debug/Rift-debug.apk", timeout=120)
         self.private(
             f"mkdir -p files; cd files; mkdir {self.session.name}; cat >rift-session",
             data=self.session.name.encode(),

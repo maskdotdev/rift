@@ -31,6 +31,8 @@ restored layout and a failed first boot. Use a real video driver.
 ```sh
 python3 tests/hot_reload.py --ios-sim "$SIMULATOR_UDID"
 python3 tests/hot_reload.py --android emulator-5554
+./rift export android
+python3 tests/android.py
 ```
 
 The web checks require Emscripten and Chromium via Python Playwright. The
@@ -91,7 +93,7 @@ all possible event sequences safe.
 | macOS | Universal app, local signature, arm64 and Rosetta launches, Metal captures, real hot reload | Distribution signing, notarization and sustained physical controller sessions |
 | Web | WebAssembly in Chromium with software WebGL 2, keyboard, touch, resize, victory flow and same-page reload recovery | Safari, Firefox, low-memory phones and physical mobile GPUs |
 | iOS | Device and Simulator packages, iPhone 17 Pro Simulator portrait play, inventory, combat and live module replacement | Provisioning, device launch, device performance and store review |
-| Android | Both APK ABIs built. Arm64 emulator play, equipment, resume, rotation and live module replacement | Real devices, x86-64 execution, release bundle and store review |
+| Android | Debug APK and unsigned release AAB, both CPU architectures and ELF alignment. Arm64 emulator play, equipment, resume, rotation and live module replacement | Real devices, x86-64 execution, distribution signing and store review |
 | Linux | x86-64 ELF in a networkless Linux guest with QEMU user emulation and software rendering | Native desktop window, X11 input, graphics drivers and broader distribution coverage |
 | Windows | x86-64 build run through Wine in the emulated guest with software rendering | Native Windows, hardware graphics, input and installer |
 | Consoles | Portable host contract tested without SDL | Licensed SDK builds, platform integrations, devkits and certification |
