@@ -48,8 +48,8 @@ Point Viewport::pixels(Point p) const {
 }
 
 bool split(Rect area, Axis axis, float gap, std::span<const Track> tracks, std::span<Rect> output) {
-    if (!valid(area) || !extent(gap) || tracks.empty() || tracks.size() > track_limit ||
-        tracks.size() != output.size()) {
+    if ((axis != Axis::horizontal && axis != Axis::vertical) || !valid(area) || !extent(gap) ||
+        tracks.empty() || tracks.size() > track_limit || tracks.size() != output.size()) {
         return false;
     }
     const bool row = axis == Axis::horizontal;

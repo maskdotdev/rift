@@ -55,7 +55,7 @@ Metrics measure(const Font& font, std::string_view text, Type type) {
         return {Error::font, 0, 0};
     }
     if (!(type.size > 0 && type.size <= 1024) || !(type.tracking >= 0 && type.tracking <= 1024) ||
-        text.size() > text_limit) {
+        type.align < Align::start || type.align > Align::end || text.size() > text_limit) {
         return {Error::text, 0, 0};
     }
     const float scale = font.scale(type.size);

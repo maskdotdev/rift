@@ -51,12 +51,14 @@ const char* describe(Error code) {
                                   "text",
                                   "font",
                                   "sprite_overflow",
-                                  "layout"};
-    static_assert(std::size(names) == size_t(Error::layout) + 1);
+                                  "layout",
+                                  "invalid_role"};
+    static_assert(std::size(names) == size_t(Error::invalid_role) + 1);
     return size_t(code) < std::size(names) ? names[size_t(code)] : "unknown";
 }
 const char* describe(Role role) {
     constexpr const char* names[]{"button", "tab", "item", "target", "toggle"};
+    static_assert(std::size(names) == size_t(Role::toggle) + 1);
     return size_t(role) < std::size(names) ? names[size_t(role)] : "unknown";
 }
 View Ui::view() const {
@@ -121,8 +123,10 @@ Error Ui::finish() {
     return Error::ok;
 }
 void Ui::reject(Error code) {
-    if (error_ == Error::ok) {
+    if (error_ == Error::ok && code != Error::ok) {
         error_ = code;
+        // Out-of-phase calls can fail when no finish() will run.
+        cancel();
     }
 }
 bool Ui::ready() {
@@ -294,6 +298,9 @@ State Ui::control(std::string_view key, std::string_view label, Rect area, Role 
     }
     if (!valid(area)) {
         reject(Error::geometry);
+    }
+    if (role > Role::toggle) {
+        reject(Error::invalid_role);
     }
     if (!valid_name(key)) {
         reject(Error::invalid_name);

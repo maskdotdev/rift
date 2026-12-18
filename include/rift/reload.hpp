@@ -19,7 +19,7 @@ class Writer final {
   public:
     explicit Writer(State& target) : state_(target) { state_.count = 0; }
     void write(uint32_t value) {
-        if (state_.count == state_.words.size()) {
+        if (!valid_ || state_.count >= state_.words.size()) {
             valid_ = false;
             return;
         }

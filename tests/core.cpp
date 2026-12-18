@@ -88,6 +88,9 @@ void transaction(Ui& ui) {
     ui.control("action", "\xf0\x80\x80\x80", tile);
     unchanged(Error::invalid_label);
     CHECK(ui.begin(screen) == Error::ok);
+    ui.control("invalid", "Button", tile, Role(255));
+    unchanged(Error::invalid_role);
+    CHECK(ui.begin(screen) == Error::ok);
     CHECK(!ui.dispatch({EventKind::accept}));
     unchanged(Error::phase);
     CHECK(ui.begin(screen) == Error::ok);
@@ -186,8 +189,16 @@ void routing(Ui& ui) {
     CHECK(!ui.dispatch(down));
     CHECK(ui.begin(screen) == Error::ok);
     ui.reject(Error::layout);
+    CHECK(!ui.pointer_active());
     CHECK(ui.finish() == Error::layout);
     CHECK(!ui.dispatch(up));
+    build(true);
+    CHECK(!ui.dispatch(up));
+    // A phase error outside begin/finish has no finish() to revoke capture.
+    CHECK(!ui.dispatch(down));
+    ui.fill(tile, red);
+    CHECK(ui.error() == Error::phase);
+    CHECK(!ui.pointer_active());
     build(true);
     CHECK(!ui.dispatch(up));
     CHECK(ui.begin(screen) == Error::ok);
@@ -325,6 +336,7 @@ void layout() {
     CHECK(cells[2].right() == screen.right());
     const auto before = cells;
     CHECK(!split(tile, Axis::horizontal, 6, tracks, cells));
+    CHECK(!split(screen, Axis(9), 6, tracks, cells));
     CHECK(cells == before);
     Grid grid{{0, 0, 200, 105}, 1000000, 4, 50, 5, 0};
     CHECK(grid.visible().first == 0 && grid.visible().end == 8);
@@ -358,6 +370,7 @@ void text(Ui& ui) {
     CHECK(measure(f, "A A", {10, red}).width == 19);
     CHECK(measure(f, "\xf0\x9f\x8c\x96", {10, red}).scalars == 1);
     CHECK(measure(f, "A", {nan_value, red}).error == Error::text);
+    CHECK(measure(f, "A", {10, red, Align(-1)}).error == Error::text);
     for (const char* invalid :
          {"\xc0\xaf", "\xe0\x80\x80", "\xc3", "\xf4\x90\x80\x80", "\xed\xa0\x80", "\x80", "\n"}) {
         CHECK(measure(f, invalid, {10, red}).error == Error::text);

@@ -35,7 +35,8 @@ enum class Error : uint8_t {
     text,
     font,
     sprite_overflow,
-    layout
+    layout,
+    invalid_role
 };
 const char* describe(Error code);
 

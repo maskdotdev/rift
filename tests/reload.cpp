@@ -68,5 +68,9 @@ int main() {
     CHECK(full.ok());
     full.write(4);
     CHECK(!full.ok());
+    reload::Writer corrupted(state);
+    state.count = UINT32_MAX;
+    corrupted.write(42);
+    CHECK(!corrupted.ok());
     std::puts("Reload state, schema, truncation, invalid fields and capacity passed");
 }
