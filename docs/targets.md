@@ -80,11 +80,48 @@ with the specified clip, texture page, UVs and four vertices per quad. Apply
 the viewport scale once. [The external host test](../tests/external_host/main.cpp)
 links the example game with no SDL dependency and drives real inventory input.
 
+### Connect the export command
+
+```sh
+./rift export external --host tests/external_host/export.py
+./rift verify external --host tests/external_host/export.py
+```
+
+This [working host example](../tests/external_host/export.py) builds, tests
+and packages a headless consumer. Run `python3 tests/ports.py` to also
+exercise a host outside the checkout, rejected receipts, build interruption,
+hash verification and preservation of the prior build.
+
+Choose a trusted packaging executable or Python script explicitly. Rift runs
+it locally, in its own directory, with the path to a UTF-8 JSON request as
+its only argument. The program has your normal user permissions. It is
+responsible for invoking the target's compiler, checking the result and
+assembling a package. No command is discovered or executed from `rift.json`.
+
+| Request key | Meaning |
+| --- | --- |
+| `schema`, `target` | Protocol version 1 and the exact requested target |
+| `runtime`, `project` | Absolute source directories for Rift and the selected project |
+| `package` | Empty staging directory for build outputs |
+| `receipt` | File to write after successfully building and validating the package |
+
+Write a receipt of at most 4,096 bytes. For example, the external host on a
+Unix machine returns `{"schema":1,"target":"external","entry":"external_host"}`.
+Use a nonempty regular file path relative to the staging directory, with
+forward slashes. Exit nonzero to abort. Rift checks the receipt and indexes
+the files before replacing `out/rift-packages/TARGET` beside the host program.
+Keep only generated content there. `verify` reads the existing files without
+running the program. It verifies the inventory, not vendor certification.
+
 ## Consoles
 
 The public tree has no console SDKs, devkit packages or certification claim.
-Requests for `xbox`, `ps5`, `switch` or `switch2` exit with code 3. Bring the
-same source project into a licensed build outside this tree.
+Without a licensed `--host` program, `xbox`, `ps5`, `switch` and `switch2`
+exit with code 3. Bring the same source project into a licensed build outside
+this tree. Use the same protocol, for example `./rift export ps5 --host
+/private/port/build.py --project /games/mygame`. The adapter must accept
+that specific target and return its own package receipt. Keep the host
+program and output in the private workspace.
 
 | Platform | What the private host needs |
 | --- | --- |

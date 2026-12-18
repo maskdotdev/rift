@@ -91,7 +91,9 @@ printf 'tap pack.open\ntap gear.ring\ntap pack.use\nexpect equipped gear.ring\n'
 Exports cover the native SDK, macOS, Windows, Linux, WebAssembly, iOS,
 iOS Simulator and Android. Local builds and test packages still require
 target-specific release work. Xbox, PlayStation and Nintendo integrations
-require licensed private hosts. [Build matrix and console integration](docs/targets.md).
+require licensed private hosts through `--host`. Try a working host with
+`./rift export external --host tests/external_host/export.py`.
+[Build matrix and console integration](docs/targets.md).
 
 ## What lives where
 

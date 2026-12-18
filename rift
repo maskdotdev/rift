@@ -81,6 +81,10 @@ def args():
     verify = project_command("verify", "compare a local export with its file manifest")
     verify.add_argument("target", choices=build.TARGETS)
     package = project_command("export", "create a local build without submitting it")
+    for action in (verify, package):
+        action.add_argument(
+            "--host", type=Path, help="trusted packaging program for an external or licensed target"
+        )
     package.add_argument("target", choices=build.TARGETS)
     package.add_argument(
         "--toolchain", type=Path, help="custom CMake toolchain for Linux or Windows"
@@ -134,10 +138,10 @@ def main():
         print(json.dumps(build.doctor(), indent=2))
         return
     if command == "verify":
-        print(json.dumps(build.verify(option.target)))
+        print(json.dumps(build.verify(option.target, option.host)))
         return
     if command == "export":
-        path = build.export(option.target, option.toolchain)
+        path = build.export(option.target, option.toolchain, option.host)
         print(json.dumps({"target": option.target, "path": str(path)}))
         return
     if command == "bake":

@@ -21,7 +21,17 @@ WORK = ROOT / ".work"
 PACKAGES = OUT / "packages"
 HOST = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(platform.system(), "other")
 CONSOLES = ("xbox", "ps5", "switch", "switch2")
-TARGETS = ("sdk", "macos", "windows", "linux", "web", "ios", "ios-sim", "android") + CONSOLES
+TARGETS = (
+    "sdk",
+    "macos",
+    "windows",
+    "linux",
+    "web",
+    "ios",
+    "ios-sim",
+    "android",
+    "external",
+) + CONSOLES
 SDL = "3.4.20"
 SDL_SHA = "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f"
 MINGW_SHA = "d2d3bf3fb97a90b22e908a306d7362631ef1bab229d988fe6669595dc29cd9ed"
@@ -307,12 +317,6 @@ def windows_cross(dest):
 
 
 def stage(target, toolchain, out):
-    if target in CONSOLES:
-        # Official toolchains and outputs stay in the authorized project's own tree.
-        raise Unavailable(
-            f"{target} requires a licensed, external platform host. No public exporter "
-            "or placeholder binary is available. See docs/targets.md."
-        )
     if target == "sdk":
         root = configure("sdk", {"RIFT_SDL": "OFF", "RIFT_EXAMPLES": "OFF"})
         run(["cmake", "--install", root, "--prefix", out])
@@ -381,6 +385,8 @@ def file_index(folder):
     for path in sorted(folder.rglob("*")):
         if path.is_symlink():
             raise ValueError(f"unexpected symlink in package: {path}")
+        if not path.is_file() and not path.is_dir():
+            raise ValueError(f"unexpected file type in package: {path}")
         if path.is_file() and path != folder / "rift-package.json":
             digest = hashlib.sha256()
             with path.open("rb") as stream:
@@ -393,8 +399,10 @@ def file_index(folder):
     return files
 
 
-def verify(target):
-    root = PACKAGES / target
+def verify(target, host=None):
+    from . import ports
+
+    root = ports.packages(target, host) / target
     if root.is_symlink() or (root / "rift-package.json").is_symlink():
         raise ValueError("unexpected link in package")
     info = json.loads((root / "rift-package.json").read_text(encoding="utf-8"))
@@ -406,6 +414,7 @@ def verify(target):
         or not info["files"]
     ):
         raise ValueError(f"invalid package manifest for {target}")
+    ports.entry(root, info.get("entry"))
     expected = info["files"]
     actual = file_index(root)
     if actual != expected:
@@ -426,19 +435,27 @@ def verify(target):
     }
 
 
-def export(target, toolchain=None):
-    if target not in TARGETS:
-        raise ValueError("unknown target")
+def export(target, toolchain=None, host=None):
+    from . import ports
+
+    packages = ports.packages(target, host)
     if toolchain and target not in ("windows", "linux"):
         raise ValueError("custom toolchains are supported for Linux and Windows")
-    PACKAGES.mkdir(parents=True, exist_ok=True)
-    dest = PACKAGES / target
+    packages.mkdir(parents=True, exist_ok=True)
+    dest = packages / target
     if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
         raise ValueError(f"unexpected package path: {dest}")
-    with tempfile.TemporaryDirectory(prefix=f".{target}-", dir=PACKAGES) as temp:
+    if dest.exists() and any(dest.iterdir()):
+        marker = dest / "rift-package.json"
+        if marker.is_symlink() or not marker.is_file():
+            raise ValueError(f"refusing to replace an unrecognized output directory: {dest}")
+        previous_info = json.loads(marker.read_text(encoding="utf-8"))
+        if not isinstance(previous_info, dict) or previous_info.get("target") != target:
+            raise ValueError(f"refusing to replace a different target: {dest}")
+    with tempfile.TemporaryDirectory(prefix=f".{target}-", dir=packages) as temp:
         staging = Path(temp) / "next"
         staging.mkdir()
-        entry = stage(target, toolchain, staging)
+        entry = ports.stage(target, host, staging) if host else stage(target, toolchain, staging)
         relative = entry.relative_to(staging)
         files = file_index(staging)
         if not files or not entry.exists():
@@ -533,19 +550,4 @@ def check_install(root):
         run(["cmake", "--build", target])
         run(["ctest", "--test-dir", target, "--output-on-failure"], output=True)
 
-        host = Path(tmp) / "external-host"
-        run(
-            [
-                "cmake",
-                "-S",
-                ROOT / "tests/external_host",
-                "-B",
-                host,
-                "-G",
-                "Ninja",
-                "-DCMAKE_BUILD_TYPE=Release",
-                "-DRIFT_STRICT=ON",
-            ]
-        )
-        run(["cmake", "--build", host])
-        run(["ctest", "--test-dir", host, "--output-on-failure"], output=True)
+    run([sys.executable, ROOT / "tests/ports.py"], output=True)
