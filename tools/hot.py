@@ -76,8 +76,9 @@ class LocalFiles:
         atomic(self.folder / "current", str(version))
 
     def retire(self, revision):
-        if revision.parent != self.folder:
-            shutil.rmtree(self.folder / revision.name)
+        other = self.folder / revision.name
+        if revision.parent != self.folder and other.exists():
+            shutil.rmtree(other)
 
     def read(self, name):
         try:
@@ -166,7 +167,16 @@ def prepare(host, session, version, stamp):
         if fingerprint(build.PROJECT) != stamp:
             return False
         staging.replace(path)
-    host.files.publish(path, version)
+    try:
+        host.files.publish(path, version)
+    except (subprocess.SubprocessError, OSError):
+        # A failed transport can mean either a short copy or a lost reply.
+        # Read the commit marker before deleting anything the host might use.
+        if host.files.read("current") == str(version).encode("ascii"):
+            return True
+        host.files.retire(path)
+        shutil.rmtree(path)
+        raise
     return True
 
 
@@ -179,6 +189,8 @@ def watch(host, session, pid, original):
     compiled = original[0]
     current = 1
     attempted = 1
+    candidate = 2
+    retries = 0
     previous = 0
     changed_at = time.monotonic()
     dirty = False
@@ -188,7 +200,7 @@ def watch(host, session, pid, original):
         status = host.files.read("status.json") if previous != attempted else None
         if status:
             state = json.loads(status)
-            if state["attempt"] > previous:
+            if state["attempt"] == attempted:
                 previous = state["attempt"]
                 current = state["active"]
                 start = timings.pop(previous, time.monotonic())
@@ -211,26 +223,44 @@ def watch(host, session, pid, original):
                 # library still in use, or one the host has yet to examine.
                 for path in session.glob("rev-*"):
                     if path.name != f"rev-{current}" and int(path.name[4:]) <= previous:
-                        host.files.retire(path)
-                        shutil.rmtree(path)
+                        try:
+                            host.files.retire(path)
+                            shutil.rmtree(path)
+                        except (OSError, subprocess.SubprocessError) as error:
+                            # Try again on the next acknowledgement. Keep the game running.
+                            emit("cleanup_failed", active=current, reason=str(error))
         stamp = fingerprint(build.PROJECT)
         if stamp != last:
             last = stamp
             changed_at = time.monotonic()
             dirty = True
+            retries = 0
         if not dirty or previous != attempted or time.monotonic() - changed_at < 0.12:
             continue
         dirty = False
-        try:
-            if compiled != stamp[0]:
+        if compiled != stamp[0]:
+            try:
                 host.compile()
-                compiled = stamp[0]
-            if not prepare(host, session, attempted + 1, stamp):
+            except (subprocess.SubprocessError, OSError) as error:
+                emit("build_failed", active=current, reason=str(error))
+                continue
+            compiled = stamp[0]
+        try:
+            if not prepare(host, session, candidate, stamp):
                 continue  # another edit arrived during compilation
-            attempted += 1
-            timings[attempted] = changed_at
         except (subprocess.SubprocessError, OSError) as error:
-            emit("build_failed", active=current, reason=str(error))
+            # If readback also failed the previous attempt is ambiguous.
+            # Never reuse or remove its files before a later acknowledged swap.
+            if (session / f"rev-{candidate}").exists():
+                candidate += 1
+            retries += 1
+            dirty = retries <= 2
+            changed_at = time.monotonic() + retries * 0.25
+            emit("transfer_failed", active=current, retry=dirty, reason=str(error))
+            continue
+        attempted = candidate
+        candidate += 1
+        timings[attempted] = changed_at
     if not previous:
         raise ValueError("the development host stopped before its first frame")
 

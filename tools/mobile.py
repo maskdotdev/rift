@@ -198,10 +198,10 @@ class Android(Mobile):
 
     def retire(self, revision):
         version = int(revision.name.removeprefix("rev-"))
-        self.in_session(f"rm -r rev-{version}")
+        self.in_session(f"if test -d rev-{version}; then rm -r rev-{version}; fi")
 
     def read(self, name):
-        if name not in {"status.json", "reply.json", "capture.png"}:
+        if name not in {"current", "status.json", "reply.json", "capture.png"}:
             raise ValueError("unknown live file")
         return self.in_session(f"if test -f {name}; then cat {name}; fi")
 

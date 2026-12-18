@@ -64,6 +64,13 @@ adb devices
    `build_failed` event leaves the generation unchanged. A `rejected` event
    identifies the failed stage with `reason`. Keep editing to recover.
 
+If a native transfer is interrupted, Rift checks the published revision
+before removing staged files. Uncertain copies keep their own revision
+numbers until a later swap is acknowledged. `transfer_failed` reports
+whether a retry is pending. The watcher retries a failed transfer at most
+twice per edit. A new edit resets that limit. A disconnected emulator or a
+terminated game can require restarting the preview.
+
 The first build has no prior game to fall back to. Correct native startup
 errors and relaunch. The web server keeps watching after a failed build.
 A bug that crashes, hangs or corrupts memory in arbitrary C++ can still

@@ -563,4 +563,5 @@ def check_install(root):
         run(["ctest", "--test-dir", target, "--output-on-failure"], output=True)
 
     run([sys.executable, ROOT / "tests/project.py"], output=True)
+    run([sys.executable, ROOT / "tests/watcher.py"], output=True)
     run([sys.executable, ROOT / "tests/ports.py"], output=True)

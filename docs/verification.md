@@ -17,7 +17,9 @@ submitted to a store or run on a console kit or physical phone.
 ```
 
 The core check builds two independent consumers, one against an installed
-SDK and one linking a complete game with its own host. The native suite
+SDK and one linking a complete game with its own host. It also checks project
+creation, simulated interrupted transfers, lost replies and bounded retries.
+The native suite
 adds SDL translation and lifecycle tests, combat and inventory traces,
 state serialization, a fault simulation and allocation-checked workloads.
 Sanitizers use a separate debug configuration with ASan and UBSan.
