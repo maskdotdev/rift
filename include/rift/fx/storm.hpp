@@ -25,8 +25,12 @@ template <size_t N> inline auto bolt(XY from, XY to, uint32_t seed, int jitter) 
 template <size_t N>
 inline void strike(Tile& tile, const std::array<XY, N>& path, size_t start, size_t end, Ink ink,
                    int radius = 0) {
-    for (size_t i = start + 1; i <= end; ++i) {
-        tile.line(path[i - 1], path[i], ink, radius, i > start + 1);
+    if (start >= end) {
+        return;
+    }
+    tile.line(path[start], path[start + 1], ink, radius, false);
+    for (size_t i = start + 2; i <= end; ++i) {
+        tile.line_continue(path[i - 1], path[i], ink, radius);
     }
 }
 

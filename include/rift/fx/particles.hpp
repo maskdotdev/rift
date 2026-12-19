@@ -11,21 +11,31 @@ inline void spark(Writer& w, Palette p, int x, int y, int heat, int radius, int 
     if (!w.admit(cost)) {
         return;
     }
-    if (halo_alpha) {
-        w.glow(x, y, 7 + radius, 7 + radius, p.mid, halo_alpha);
+    Mark* dst = w.out.data();
+    size_t sz = w.size;
+    if (halo_alpha > 0) {
+        const int r = 7 + radius;
+        dst[sz++] = {int16_t(x - r), int16_t(y - r), uint8_t(r * 2), uint8_t(r * 2),
+                     uint8_t(halo_alpha < 255 ? halo_alpha : 255), true, p.mid};
     }
-    if (trail_alpha) {
-        w.rect(x, y + std::min(0, trail), 1, std::abs(trail) + 1, p.mid, trail_alpha);
+    if (trail_alpha > 0) {
+        dst[sz++] = {int16_t(x), int16_t(y + (trail < 0 ? trail : 0)), 1,
+                     uint8_t((trail < 0 ? -trail : trail) + 1),
+                     uint8_t(trail_alpha < 255 ? trail_alpha : 255), false, p.mid};
     }
-    if (radius > 1) {
-        w.rect(x - 1, y, 3, 1, p.bright, heat);
+    const uint8_t ha = uint8_t(heat < 255 ? heat : 255);
+    if (radius > 1 && heat > 0) {
+        dst[sz++] = {int16_t(x - 1), int16_t(y), 3, 1, ha, false, p.bright};
     }
-    w.rect(x, y - radius + 1, 1, 2 * radius - 1,
-           heat > 212   ? p.core
-           : heat > 150 ? p.pale
-           : heat > 90  ? p.bright
-                        : p.mid,
-           heat);
+    if (heat > 0) {
+        const uint32_t col = heat > 212   ? p.core
+                             : heat > 150 ? p.pale
+                             : heat > 90  ? p.bright
+                                          : p.mid;
+        dst[sz++] = {int16_t(x), int16_t(y - radius + 1), 1, uint8_t(2 * radius - 1), ha, false,
+                     col};
+    }
+    w.size = sz;
 }
 
 // 2400 ms closed orbits with per-particle speed, draft and gust. Paint the
@@ -34,21 +44,57 @@ inline void spark(Writer& w, Palette p, int x, int y, int heat, int radius, int 
 inline void embers(Writer& w, const Cue& cue) {
     const uint32_t count = std::min({cue.count, w.limit, uint32_t(w.out.size())});
     w.stats.dropped = cue.count - count;
-    const auto t = cue.age_ms % 2400u;
+    const uint32_t t1 = cue.age_ms % 2400u;
+    const uint32_t t2 = t1 * 2u >= 2400u ? t1 * 2u - 2400u : t1 * 2u;
+    const uint32_t seed = cue.seed;
+    const Palette p = cue.palette;
+    Mark* const dst = w.out.data();
+    const size_t cap = w.out.size();
+    size_t sz = w.size;
+    uint32_t parts = w.stats.particles;
+    const uint32_t lim = w.limit;
     for (uint32_t i = 0; i < count; ++i) {
-        if (w.size == w.out.size() || w.stats.particles == w.limit) {
+        if (sz == cap || parts == lim) [[unlikely]] {
             w.stats.dropped += count - i;
             break;
         }
-        const auto a = noise(cue.seed, i), b = noise(a + 17);
-        const auto u = int((a % 2400 + t * (1 + (b & 1))) % 2400);
-        const int height = int((b >> 16) % 105) + 26;
-        const int x = int((a >> 12) % 211) - 105 +
-                      round_px(float(2 + ((b >> 4) & 7)) * wave(int(b % 1024) + u * 1024 / 2400));
-        const int y = 12 - height * u / 2400;
-        const int heat = std::max(1, int((a >> 24) + 55) * std::min({u, 2400 - u, 550}) / 700);
-        spark(w, cue.palette, x, y, heat, 1, (b & 15) == 0 ? 2 : 0, (b & 31) == 1);
+        const uint32_t a = noise(seed, i), b = noise(a + 17);
+        const uint32_t sum = (a % 2400u) + ((b & 1u) ? t2 : t1);
+        const uint32_t u = sum >= 2400u ? sum - 2400u : sum;
+        const uint32_t height = ((b >> 16) % 105u) + 26u;
+        const int x = int((a >> 12) % 211u) - 105 +
+                      round_px(float(2u + ((b >> 4) & 7u)) * wave(int((b & 1023u) + (u * 32u) / 75u)));
+        const int y = 12 - int((height * u) / 2400u);
+        const uint32_t u_rem = 2400u - u;
+        const uint32_t u_min = u < u_rem ? u : u_rem;
+        const uint32_t fade = u_min < 550u ? u_min : 550u;
+        const int raw_heat = int((((a >> 24) + 55u) * fade) / 700u);
+        const int heat = raw_heat > 1 ? raw_heat : 1;
+        const uint32_t flags = b & 31u;
+        const bool trail = (flags & 15u) == 0u;
+        const bool halo = flags == 1u;
+        if (!trail && !halo) [[likely]] {
+            ++parts;
+            const uint32_t col = heat > 212   ? p.core
+                                 : heat > 150 ? p.pale
+                                 : heat > 90  ? p.bright
+                                              : p.mid;
+            dst[sz++] = {int16_t(x), int16_t(y), 1, 1, uint8_t(heat < 255 ? heat : 255), false,
+                         col};
+        } else {
+            w.size = sz;
+            w.stats.particles = parts;
+            spark(w, p, x, y, heat, 1, trail ? 2 : 0, halo);
+            sz = w.size;
+            parts = w.stats.particles;
+            if (w.limit < lim) [[unlikely]] {
+                w.stats.dropped += count - 1u - i;
+                break;
+            }
+        }
     }
+    w.size = sz;
+    w.stats.particles = parts;
 }
 
 // Gather inward for the warning, then trade the inward motion for ballistic

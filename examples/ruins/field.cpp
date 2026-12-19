@@ -1,7 +1,9 @@
 #include "skin.hpp"
 #include <rift/widgets.hpp>
 
+#include <charconv>
 #include <cmath>
+#include <cstring>
 
 namespace ruins {
 namespace {
@@ -23,9 +25,12 @@ void backdrop(Ui& u, Layout l) {
 void bar(Ui& u, Rect r, int current, int max, Color high, Color low, bool text) {
     widgets::meter(u, r, float(current), float(max), {high, low});
     if (text) {
-        char value[32]{};
-        std::snprintf(value, sizeof value, "%d / %d", current, max);
-        text_shadow(u, value, r, std::min(15.f, r.h * .86f));
+        char value[32];
+        char* p = std::to_chars(value, value + 12, current).ptr;
+        std::memcpy(p, " / ", 3);
+        p += 3;
+        p = std::to_chars(p, p + 12, max).ptr;
+        text_shadow(u, {value, size_t(p - value)}, r, std::min(15.f, r.h * .86f));
     }
 }
 
@@ -143,10 +148,11 @@ void actors(App& app, Layout l, bool active) {
         diamond(u, {right.x, name.y - 8}, 5, gold);
     }
     if (hit) {
-        char buffer[24]{};
-        std::snprintf(buffer, sizeof buffer, "-%d", m.last_damage);
+        char buffer[24];
+        buffer[0] = '-';
+        char* const end = std::to_chars(buffer + 1, buffer + sizeof buffer, m.last_damage).ptr;
         const float t = float(age - impact) / float(effect_duration - impact);
-        title(u, buffer,
+        title(u, {buffer, size_t(end - buffer)},
               centered({right.x + foe_size * .13f, foe.center().y - (30 + 50 * t) * scale}, 90, 42), 34,
               ivory, Align::center);
     }

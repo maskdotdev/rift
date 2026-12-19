@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 namespace rift {
@@ -49,11 +50,14 @@ bool Stick::sample(int16_t x, int16_t y, uint64_t now_ms, Event& out) {
 }
 
 const Control* View::find(std::string_view key) const {
-    if (key.empty() || key.size() > name_limit) {
+    const size_t len = key.size();
+    if (len == 0 || len > name_limit) {
         return nullptr;
     }
+    const char first = key[0];
     for (const Control& c : controls) {
-        if (c.name.view() == key) {
+        if (c.name.data[0] == first && c.name.data[len] == '\0' &&
+            std::memcmp(c.name.data.data(), key.data(), len) == 0) {
             return &c;
         }
     }
@@ -78,8 +82,33 @@ void Ui::cancel() {
 }
 void Ui::reconcile() {
     const View v = view();
+    const Bank& b = banks_[front_];
+    const auto find_published = [&](const Name& target) -> const Control* {
+        if (!target || b.control_count == 0) {
+            return nullptr;
+        }
+        const auto key = target.view();
+        uint32_t hash = 2166136261u;
+        for (char ch : key) {
+            hash = (hash ^ uint8_t(ch)) * 16777619u;
+        }
+        constexpr size_t mask = name_table_size - 1;
+        size_t slot = hash & mask;
+        for (size_t probe = 0; probe <= b.control_count; ++probe) {
+            const uint16_t entry = names_[slot];
+            if (entry == 0) {
+                return nullptr;
+            }
+            const Control& c = b.controls[entry - 1];
+            if (c.name == target) {
+                return &c;
+            }
+            slot = (slot + 1) & mask;
+        }
+        return nullptr;
+    };
     if (capture_) {
-        const Control* c = v.find(capture_.view());
+        const Control* c = find_published(capture_);
         // Replaying an up after a modal closes must not activate a stale down.
         if (!c || v.hit(press_position_) != c) {
             cancel();
@@ -89,11 +118,13 @@ void Ui::reconcile() {
         const Control* h = v.hit(pointer_position_);
         hover_ = h ? h->name : Name{};
     }
-    const Control* prior = v.find(focus_.view());
-    if (prior && v.actionable(*prior)) {
-        return;
+    if (focus_) {
+        const Control* prior = find_published(focus_);
+        if (prior && v.actionable(*prior)) {
+            return;
+        }
+        focus_ = {};
     }
-    focus_ = {};
     for (const Control& c : v.controls) {
         if (v.actionable(c)) {
             focus_ = c.name;

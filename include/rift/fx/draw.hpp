@@ -16,18 +16,19 @@ struct Grid {
 // same atlas as Ui's white pixel keeps solids and soft light in one batch.
 inline void draw(Ui& ui, std::span<const Mark> marks, Grid grid, Image glow = {}) {
     if (!valid(grid.anchor) || grid.pixel_size < 1 || grid.pixel_size > 256 ||
-        !(grid.viewport_scale >= .0625f && grid.viewport_scale <= 64.f)) {
+        !(grid.viewport_scale >= .0625f && grid.viewport_scale <= 64.f)) [[unlikely]] {
         return ui.reject(Error::geometry);
     }
-    const float inv = 1 / grid.viewport_scale;
+    const float inv = 1.f / grid.viewport_scale;
     const float x = std::round(grid.anchor.x * grid.viewport_scale);
     const float y = std::round(grid.anchor.y * grid.viewport_scale);
+    const int px = grid.pixel_size;
+    const bool has_glow = glow.page != 0;
     for (const auto& p : marks) {
-        const Rect box{(x + float(p.x * grid.pixel_size)) * inv,
-                       (y + float(p.y * grid.pixel_size)) * inv, float(p.w * grid.pixel_size) * inv,
-                       float(p.h * grid.pixel_size) * inv};
-        if (p.light) {
-            if (glow.page) {
+        const Rect box{(x + float(p.x * px)) * inv, (y + float(p.y * px)) * inv,
+                       float(p.w * px) * inv, float(p.h * px) * inv};
+        if (p.light) [[unlikely]] {
+            if (has_glow) {
                 ui.image(box, glow, rgb(p.rgb, p.alpha));
             }
         } else {

@@ -33,19 +33,35 @@ void cast(Ui& ui, Point start, Point end, float scale, float progress, Color col
 }
 
 void impact(Ui& ui, Point center, float scale, float t, Color color) {
+    struct SparkDir {
+        float angle, c, s;
+    };
+    static const auto dirs = [] {
+        std::array<SparkDir, 12> out{};
+        for (size_t i = 0; i < 12; ++i) {
+            const float angle = float(i) * .52359878f + .24f;
+            out[i] = {angle, std::cos(angle), std::sin(angle)};
+        }
+        return out;
+    }();
     const float fade_out = 1 - t;
     ui.image(square(center, (110 + 70 * t) * scale), glow, fade(color, fade_out * 1.4f));
     ui.image(square(center, (42 + 172 * t) * scale), ring, fade(color, fade_out * fade_out));
     // Project radial sparks with constant downward acceleration. The same age
     // gives the same vertices after an edit, even when frames were skipped.
+    const float drop = (63 * t * t - 31 * t) * scale;
+    const float streak_w = (11 + 46 * fade_out) * scale;
+    const float streak_h = 11 * scale;
+    const float dia_r = 3.5f * scale * fade_out;
+    const Color streak_c = fade(color, fade_out);
+    const Color dia_c = fade(ivory, fade_out * 1.6f);
     for (int i = 0; i < 12; ++i) {
-        const float angle = float(i) * .52359878f + .24f;
+        const auto& d = dirs[size_t(i)];
         const float distance = (12 + t * (i % 2 ? 122 : 88)) * scale;
-        const Point p{center.x + std::cos(angle) * distance,
-                      center.y + std::sin(angle) * distance + (63 * t * t - 31 * t) * scale};
-        const auto streak = centered(p, (11 + 46 * fade_out) * scale, 11 * scale);
-        ui.sprite(streak, glow, {angle}, fade(color, fade_out));
-        diamond(ui, p, 3.5f * scale * fade_out, fade(ivory, fade_out * 1.6f));
+        const Point p{center.x + d.c * distance, center.y + d.s * distance + drop};
+        const auto streak = centered(p, streak_w, streak_h);
+        ui.sprite(streak, glow, {d.angle}, streak_c);
+        diamond(ui, p, dia_r, dia_c);
     }
 }
 

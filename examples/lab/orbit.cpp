@@ -14,6 +14,15 @@ struct Disc {
     }
 };
 
+const auto ring144 = [] {
+    std::array<Point, 145> out{};
+    for (size_t i = 0; i <= 144; ++i) {
+        const float a = float(i) * tau / 144.f;
+        out[i] = {std::cos(a), .332f * std::sin(a)};
+    }
+    return out;
+}();
+
 void sky(Ui& ui, Disc d, float time) {
     const float r = d.radius;
     light(ui, d.center, r * 2.95f, rgb(0x0c2e4a, 135));
@@ -27,16 +36,22 @@ void sky(Ui& ui, Disc d, float time) {
         const auto c = rgb(0xcbdcea, uint8_t(30 + flare * 130));
         dot(ui, at, 1 + flare * 1.6f, c);
         if (flare > .957f) {
-            const float arm = 2 + 2 * std::abs(std::sin(time * 3 + float(i)));
+            const float arm = 2 + 2 * std::abs(fast_sin(time * 3 + float(i)));
             ui.line({at.x - arm, at.y}, {at.x + arm, at.y}, .7f, c);
             ui.line({at.x, at.y - arm}, {at.x, at.y + arm}, .7f, c);
         }
     }
+    std::array<Point, 145> unit_ring;
+    const float rc = r * d.cosine, rs = r * d.sine;
+    for (size_t i = 0; i <= 144; ++i) {
+        const Point p = ring144[i];
+        unit_ring[i] = {rc * p.x + rs * p.y, rc * p.y - rs * p.x};
+    }
     for (float orbit : {.46f, .69f, .9f, 1.04f}) {
-        Point prev = d.project(orbit, 0);
+        Point prev{d.center.x + orbit * unit_ring[0].x, d.center.y + orbit * unit_ring[0].y};
         for (int i = 1; i <= 144; ++i) {
-            const float a = float(i) * tau / 144;
-            const auto next = d.project(orbit * std::cos(a), .332f * orbit * std::sin(a));
+            const Point next{d.center.x + orbit * unit_ring[size_t(i)].x,
+                             d.center.y + orbit * unit_ring[size_t(i)].y};
             ui.line(prev, next, 1.2f, rgb(0x9adbe4, i < 72 ? 62 : 30));
             prev = next;
         }
@@ -107,7 +122,10 @@ void Orbit::draw(Ui& ui, Scene& scene, const Model& m, Rect field) const {
     std::array<Motion, 20> motion;
     for (size_t i = 0; i < motion.size(); ++i) {
         const float angle = t * float(5 + i), drift = 3 * angle + 4 * t;
-        motion[i] = {std::cos(angle), std::sin(angle), std::cos(drift), std::sin(drift)};
+        float sa, ca, sd, cd;
+        fast_sincos(angle, sa, ca);
+        fast_sincos(drift, sd, cd);
+        motion[i] = {ca, sa, cd, sd};
     }
     static_assert(experiments[size_t(Mode::orbit)].values.back() <= sprite_limit);
     for (uint32_t i = 1; i < m.workload(); ++i) {

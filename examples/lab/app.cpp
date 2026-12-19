@@ -1,8 +1,9 @@
 #include "paint.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
-#include <cstdio>
+#include <cstring>
 
 namespace project {
 using namespace rift;
@@ -81,13 +82,50 @@ void symbol(Ui& ui, Mode mode, Point p, Color c) {
         ui.stroke({p.x + 5, p.y - 5, 5, 13}, 1.4f, c);
     } else {
         dot(ui, p, 4, c);
+        constexpr Point dirs[8]{{1.f, 0.f},           {0.70710678f, 0.70710678f},
+                                {0.f, 1.f},           {-0.70710678f, 0.70710678f},
+                                {-1.f, 0.f},          {-0.70710678f, -0.70710678f},
+                                {0.f, -1.f},          {0.70710678f, -0.70710678f}};
         for (int i = 0; i < 8; ++i) {
-            const float a = float(i) * tau / 8;
-            const Point d{std::cos(a), std::sin(a)};
-            const float r = i % 2 == 0 ? 10.f : 8.f;
+            const Point d = dirs[i];
+            const float r = (i & 1) == 0 ? 10.f : 8.f;
             ui.line({p.x + d.x * 4, p.y + d.y * 4}, {p.x + d.x * r, p.y + d.y * r}, 1.6f, c);
         }
     }
+}
+
+char* put_str(char* dst, std::string_view s) {
+    if (!s.empty()) {
+        std::memcpy(dst, s.data(), s.size());
+    }
+    return dst + s.size();
+}
+char* put_u32(char* dst, uint32_t v) {
+    return std::to_chars(dst, dst + 12, v).ptr;
+}
+char* put_u64(char* dst, uint64_t v) {
+    return std::to_chars(dst, dst + 22, v).ptr;
+}
+char* put_3digits(char* dst, uint32_t v) {
+    dst[0] = char('0' + (v / 100u) % 10u);
+    dst[1] = char('0' + (v / 10u) % 10u);
+    dst[2] = char('0' + v % 10u);
+    return dst + 3;
+}
+std::string_view format_fixed(char* buf, double value, int decimals, std::string_view suffix = {}) {
+    static constexpr double scales[]{1.0, 10.0, 100.0, 1000.0};
+    const uint64_t scale = decimals == 1 ? 10u : decimals == 2 ? 100u : 1000u;
+    const uint64_t fixed = uint64_t(std::round(value * scales[decimals]));
+    char* p = put_u64(buf, fixed / scale);
+    *p++ = '.';
+    uint64_t frac = fixed % scale;
+    for (int i = decimals - 1; i >= 0; --i) {
+        p[i] = char('0' + (frac % 10u));
+        frac /= 10u;
+    }
+    p += decimals;
+    p = put_str(p, suffix);
+    return {buf, size_t(p - buf)};
 }
 
 void focus(Ui& ui, State state, Rect r) {
@@ -132,9 +170,13 @@ void header(Ui& ui, const Model& m, Layout l) {
     }
     if (m.paused) {
         char at[24];
-        std::snprintf(at, sizeof at, "%u.%03u s", m.time_ms / 1000, m.time_ms % 1000);
+        char* p = put_u32(at, m.time_ms / 1000u);
+        *p++ = '.';
+        p = put_3digits(p, m.time_ms % 1000u);
+        p = put_str(p, " s");
         const float left = l.portrait ? r.x + 120 : tab_x + std::size(experiments) * tab_w;
-        text(ui, at, {left, y - 14, pause.x - left - 2, 28}, 15, quiet, Align::center);
+        text(ui, {at, size_t(p - at)}, {left, y - 14, pause.x - left - 2, 28}, 15, quiet,
+             Align::center);
     }
     const auto button =
         ui.control("motion.pause", m.paused ? "Resume" : "Pause", pause, Role::toggle, true, m.paused);
@@ -173,15 +215,22 @@ void choices(Ui& ui, const Model& m, Rect bar, bool secondary) {
         const bool selected = jump    ? (m.paused && m.anchor == i * (scroll_units / 2) && !m.time_ms)
                               : style ? m.alternate() == bool(i)
                                       : m.level() == i;
-        char description[64]{};
+        char description[64];
+        std::string_view desc_view;
         if (!secondary) {
-            const char* unit = m.mode == Mode::loom && i == 0 ? "clip" : ex.unit;
-            std::snprintf(description, sizeof description, "%s %s", title, unit);
+            const std::string_view unit = m.mode == Mode::loom && i == 0 ? "clip" : ex.unit;
+            char* p = put_str(description, title);
+            *p++ = ' ';
+            p = put_str(p, unit);
+            desc_view = {description, size_t(p - description)};
         } else if (jump) {
-            std::snprintf(description, sizeof description, "Jump to %s", title);
+            char* p = put_str(description, "Jump to ");
+            p = put_str(p, title);
+            desc_view = {description, size_t(p - description)};
+        } else {
+            desc_view = title;
         }
-        auto state = ui.control(id, style ? title : description, r, jump ? Role::button : Role::tab,
-                                true, selected);
+        auto state = ui.control(id, desc_view, r, jump ? Role::button : Role::tab, true, selected);
         const auto face = state.pressed ? rgb(0x305958)
                           : state.hot   ? rgb(0x25404c)
                           : selected    ? rgb(0x103734)
@@ -215,9 +264,11 @@ void details(Ui& ui, const Model& m, Rect rect, bool compact) {
     label(ui, atlas::title, ex.name, {x, y + (compact ? 21.f : 33.f), w, compact ? 64.f : 94.f},
           {compact ? 60.f : 88.f, paper});
     const float top = y + (compact ? 97 : 154);
-    const char* unit = m.mode == Mode::loom && m.workload() == 1 ? "clip" : ex.unit;
-    std::snprintf(caption, sizeof caption, "%s %s", quantity(m), unit);
-    text(ui, caption, {x, top, w, 28}, compact ? 21.f : 25.f, paper);
+    const std::string_view unit = m.mode == Mode::loom && m.workload() == 1 ? "clip" : ex.unit;
+    char* cp = put_str(caption, quantity(m));
+    *cp++ = ' ';
+    cp = put_str(cp, unit);
+    text(ui, {caption, size_t(cp - caption)}, {x, top, w, 28}, compact ? 21.f : 25.f, paper);
     const float row = top + (compact ? 36.f : 45.f);
     choices(ui, m, {x, row, w, compact ? 43.f : 48.f}, false);
     const float base = row + (compact ? 51 : 65);
@@ -238,9 +289,11 @@ void phone(Ui& ui, const Model& m, Rect r, Rect& field) {
     const bool second_row = m.mode == Mode::vault || ex.styles[0].id;
     label(ui, atlas::title, ex.name, {r.x, r.y + 7, r.w * .42f, 55}, {43, paper});
     char count[52];
-    std::snprintf(count, sizeof count, "%s %s", quantity(m),
-                  m.mode == Mode::loom && m.workload() == 1 ? "clip" : ex.unit);
-    text(ui, count, {r.x + r.w * .42f, r.y + 6, r.w * .58f, 54}, 21, aqua, Align::end);
+    char* cp = put_str(count, quantity(m));
+    *cp++ = ' ';
+    cp = put_str(cp, m.mode == Mode::loom && m.workload() == 1 ? "clip" : ex.unit);
+    text(ui, {count, size_t(cp - count)}, {r.x + r.w * .42f, r.y + 6, r.w * .58f, 54}, 21, aqua,
+         Align::end);
     choices(ui, m, {r.x, r.bottom() - 63, r.w, 47}, false);
     if (second_row) {
         choices(ui, m, {r.x, r.bottom() - 115, r.w, 44}, true);
@@ -267,7 +320,8 @@ void footer(Ui& ui, const App& app, Layout l, bool same_port) {
     const bool small = l.compact || l.portrait;
     const float y = r.center().y;
     ui.fill({r.x, r.y, r.w, 1}, line);
-    const auto stat = [&](float x, float w, const char* name, const char* value, Color color = paper) {
+    const auto stat = [&](float x, float w, std::string_view name, std::string_view value,
+                          Color color = paper) {
         text(ui, name, {x, y - 24, w, 18}, small ? 12.f : 14.f, quiet, Align::start,
              small ? .9f : 1.55f);
         text(ui, value, {x, y - 5, w, 34}, small ? 21.f : 26.f, color);
@@ -277,49 +331,50 @@ void footer(Ui& ui, const App& app, Layout l, bool same_port) {
     const float meter_x = r.x + r.w * (l.portrait ? .20f : .12f);
     const float a = l.portrait ? .555f : .50f, b = l.portrait ? .78f : .665f;
     const double fps = same_port ? app.fps() : 0;
-    if (fps > 0) {
-        std::snprintf(value, sizeof value, "%.1f", fps);
-    }
-    stat(r.x, meter_x - r.x - 4, "FPS", fps > 0 ? value : "—", fps > 0 ? aqua : quiet);
+    stat(r.x, meter_x - r.x - 4, "FPS", fps > 0 ? format_fixed(value, fps, 1) : std::string_view("—"),
+         fps > 0 ? aqua : quiet);
     if (live) {
-        std::snprintf(value, sizeof value, "%.3f ms", double(h.p95_ns()) / 1e6);
-        stat(meter_x, 122, "CPU BUILD P95", value);
+        stat(meter_x, 122, "CPU BUILD P95",
+             format_fixed(value, double(h.p95_ns()) * 1e-6, 3, " ms"));
         if (!l.portrait) {
             const float x = meter_x + (small ? 121.f : 145.f);
             chart(ui, h, {x, y - 19, r.x + r.w * .465f - x, 40});
         }
     } else {
-        std::snprintf(value, sizeof value, "%.2f MiB", double(sizeof(Ui)) / 1048576.);
-        stat(meter_x, 122, "UI STORAGE", value);
+        stat(meter_x, 122, "UI STORAGE",
+             format_fixed(value, double(sizeof(Ui)) / 1048576., 2, " MiB"));
         if (!l.portrait) {
-            std::snprintf(value, sizeof value, "%zu KiB", sizeof(Scene) / 1024);
-            stat(r.x + r.w * .30f, r.w * .20f, "SCENE STORAGE", value);
+            char* p = put_u64(value, sizeof(Scene) / 1024);
+            p = put_str(p, " KiB");
+            stat(r.x + r.w * .30f, r.w * .20f, "SCENE STORAGE", {value, size_t(p - value)});
         }
     }
     const auto view = ui.view();
-    std::snprintf(value, sizeof value, "%zu", live ? view.quads.size() : quad_limit);
-    stat(r.x + r.w * a, r.w * (b - a), live ? "QUADS" : "QUAD CAP", value);
-    std::snprintf(value, sizeof value, "%zu", live ? view.batches.size() : batch_limit);
-    stat(r.x + r.w * b, r.w * (1.f - b), live ? "BATCHES" : "BATCH CAP", value);
+    char* p = put_u64(value, live ? view.quads.size() : quad_limit);
+    stat(r.x + r.w * a, r.w * (b - a), live ? "QUADS" : "QUAD CAP", {value, size_t(p - value)});
+    p = put_u64(value, live ? view.batches.size() : batch_limit);
+    stat(r.x + r.w * b, r.w * (1.f - b), live ? "BATCHES" : "BATCH CAP", {value, size_t(p - value)});
     if (!l.portrait) {
-        std::snprintf(value, sizeof value, "%.2f MiB", double(sizeof(App)) / 1048576.);
-        stat(r.x + r.w * .835f, r.w * .165f, "APP STORAGE", value);
+        stat(r.x + r.w * .835f, r.w * .165f, "APP STORAGE",
+             format_fixed(value, double(sizeof(App)) / 1048576., 2, " MiB"));
     }
 }
 
-struct Count {
-    char text[18]{};
-    explicit Count(uint32_t value) {
-        if (value >= 1000000) {
-            std::snprintf(text, sizeof text, "%u,%03u,%03u", value / 1000000, (value / 1000) % 1000,
-                          value % 1000);
-        } else if (value >= 1000) {
-            std::snprintf(text, sizeof text, "%u,%03u", value / 1000, value % 1000);
-        } else {
-            std::snprintf(text, sizeof text, "%u", value);
-        }
+char* put_count(char* p, uint32_t value) {
+    if (value >= 1000000u) {
+        p = put_u32(p, value / 1000000u);
+        *p++ = ',';
+        p = put_3digits(p, (value / 1000u) % 1000u);
+        *p++ = ',';
+        return put_3digits(p, value % 1000u);
     }
-};
+    if (value >= 1000u) {
+        p = put_u32(p, value / 1000u);
+        *p++ = ',';
+        return put_3digits(p, value % 1000u);
+    }
+    return put_u32(p, value);
+}
 
 void draw(App& app, Viewport view, Grid& grid, bool same_port) {
     auto& ui = app.ui;
@@ -352,16 +407,22 @@ void draw(App& app, Viewport view, Grid& grid, bool same_port) {
             vault(app, grid);
             const auto range = grid.visible();
             char value[96];
+            char* vp = value;
             if (m.selected) {
-                std::snprintf(value, sizeof value, "Slot %s selected", Count(m.selected).text);
+                vp = put_str(vp, "Slot ");
+                vp = put_count(vp, m.selected);
+                vp = put_str(vp, " selected");
             } else {
-                std::snprintf(value, sizeof value, "Slots %s – %s", Count(range.first + 1).text,
-                              Count(range.end).text);
+                vp = put_str(vp, "Slots ");
+                vp = put_count(vp, range.first + 1);
+                vp = put_str(vp, " – ");
+                vp = put_count(vp, range.end);
             }
             const Rect caption{field.x, field.bottom() - 29, field.w, 28};
-            text(ui, value, caption, 16, m.selected ? aqua : quiet);
-            std::snprintf(value, sizeof value, "%u in view", range.end - range.first);
-            text(ui, value, caption, 16, aqua, Align::end);
+            text(ui, {value, size_t(vp - value)}, caption, 16, m.selected ? aqua : quiet);
+            vp = put_u32(value, range.end - range.first);
+            vp = put_str(vp, " in view");
+            text(ui, {value, size_t(vp - value)}, caption, 16, aqua, Align::end);
         }
     }
     footer(ui, app, l, same_port);
@@ -373,12 +434,15 @@ Error App::render(Viewport v) {
     const bool same_port = v.screen == published_port.screen && v.safe == published_port.safe &&
                            v.scale == published_port.scale;
     Grid next{};
-    char focus[24]{};
+    char focus[24];
+    std::string_view focus_view;
     if (focus_slot) {
-        std::snprintf(focus, sizeof focus, "slot.%u", focus_slot);
+        std::memcpy(focus, "slot.", 5);
+        char* const end = std::to_chars(focus + 5, focus + sizeof focus, focus_slot).ptr;
+        focus_view = {focus, size_t(end - focus)};
     }
     const auto result =
-        compose(ui, v, 1, paint::white, [&] { paint::draw(*this, v, next, same_port); }, focus);
+        compose(ui, v, 1, paint::white, [&] { paint::draw(*this, v, next, same_port); }, focus_view);
     if (result == Error::ok) {
         if (!same_port) {
             reset_timing();

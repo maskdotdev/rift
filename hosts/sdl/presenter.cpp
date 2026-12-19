@@ -1,32 +1,62 @@
 #include <rift/sdl.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 
 namespace rift::sdl {
 namespace {
-constexpr SDL_FColor linear_vertex(Color c) {
+constexpr std::array<float, 256> make_byte_lut() {
+    std::array<float, 256> lut{};
     constexpr float scale = 1.f / 255.f;
-    return {c.r * scale, c.g * scale, c.b * scale, c.a * scale};
+    for (size_t i = 0; i < 256; ++i) {
+        lut[i] = float(i) * scale;
+    }
+    return lut;
+}
+inline constexpr auto byte_lut = make_byte_lut();
+
+inline SDL_FColor linear_vertex(Color c) {
+    return {byte_lut[c.r], byte_lut[c.g], byte_lut[c.b], byte_lut[c.a]};
+}
+inline float snap_coord(float x) {
+    if (std::fabs(x) < 8388608.f) [[likely]] {
+        const double d = double(x);
+        return float(int32_t(d + std::copysign(0.5, d)));
+    }
+    return x;
 }
 SDL_Rect scissor(Rect r, float scale) {
     const int left = int(std::floor(r.x * scale)), top = int(std::floor(r.y * scale));
     return {left, top, int(std::ceil(r.right() * scale)) - left,
             int(std::ceil(r.bottom() * scale)) - top};
 }
-void expand(SDL_Vertex* dst, const Quad& q, float scale, bool snap) {
-    const auto top = linear_vertex(q.top), bottom = linear_vertex(q.bottom);
-    const auto position = [&](size_t i) {
-        const float x = q.xy[i].x * scale, y = q.xy[i].y * scale;
-        // SDL's software rectangle path truncates origins and extents separately.
-        // Round shared edges first so adjacent nine-slice tiles never leak.
-        return snap ? SDL_FPoint{std::round(x), std::round(y)} : SDL_FPoint{x, y};
-    };
-    dst[0] = {position(0), top, {q.uv.x, q.uv.y}};
-    dst[1] = {position(1), top, {q.uv.right(), q.uv.y}};
-    dst[2] = {position(2), bottom, {q.uv.right(), q.uv.bottom()}};
-    dst[3] = {position(3), bottom, {q.uv.x, q.uv.bottom()}};
+template <bool Snap, bool UnitScale>
+void expand_chunk(SDL_Vertex* dst, const Quad* src, size_t count, float scale) {
+    for (size_t i = 0; i < count; ++i) {
+        const Quad& q = src[i];
+        const SDL_FColor top = linear_vertex(q.top);
+        const SDL_FColor bottom = (q.top == q.bottom) ? top : linear_vertex(q.bottom);
+        const float u0 = q.uv.x, v0 = q.uv.y;
+        const float u1 = u0 + q.uv.w, v1 = v0 + q.uv.h;
+        SDL_Vertex* const v = dst + 4 * i;
+        auto pos = [scale](Point p) -> SDL_FPoint {
+            const float x = UnitScale ? p.x : p.x * scale;
+            const float y = UnitScale ? p.y : p.y * scale;
+            // SDL's software rectangle path truncates origins and extents separately.
+            // Round shared edges first so adjacent nine-slice tiles never leak.
+            if constexpr (Snap) {
+                return {snap_coord(x), snap_coord(y)};
+            } else {
+                return {x, y};
+            }
+        };
+        v[0] = {pos(q.xy[0]), top, {u0, v0}};
+        v[1] = {pos(q.xy[1]), top, {u1, v0}};
+        v[2] = {pos(q.xy[2]), bottom, {u1, v1}};
+        v[3] = {pos(q.xy[3]), bottom, {u0, v1}};
+    }
 }
 } // namespace
 Presenter::Presenter() {
@@ -63,6 +93,8 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
     }
     const char* driver = SDL_GetRendererName(renderer);
     const bool snap = driver && std::strcmp(driver, "software") == 0;
+    const bool unit_scale = scale == 1.f;
+    const Quad* const quads = view.quads.data();
     Rect clip{};
     for (const Batch& batch : view.batches) {
         if (clip != batch.clip) {
@@ -76,8 +108,19 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
         SDL_Texture* texture = batch.page ? textures[batch.page - 1] : nullptr;
         for (size_t start = 0; start < batch.count; start += chunk) {
             const size_t count = std::min(chunk, batch.count - start);
-            for (size_t i = 0; i < count; ++i) {
-                expand(vertices_.data() + 4 * i, view.quads[batch.first + start + i], scale, snap);
+            const Quad* const src = quads + batch.first + start;
+            if (!snap) {
+                if (unit_scale) {
+                    expand_chunk<false, true>(vertices_.data(), src, count, scale);
+                } else {
+                    expand_chunk<false, false>(vertices_.data(), src, count, scale);
+                }
+            } else {
+                if (unit_scale) {
+                    expand_chunk<true, true>(vertices_.data(), src, count, scale);
+                } else {
+                    expand_chunk<true, false>(vertices_.data(), src, count, scale);
+                }
             }
             if (!SDL_RenderGeometry(renderer, texture, vertices_.data(), int(count * 4),
                                     indices_.data(), int(count * 6))) {

@@ -6,6 +6,17 @@
 #include <span>
 #include <string_view>
 
+#if defined(__GNUC__) || defined(__clang__)
+#define RIFT_COLD [[gnu::cold, gnu::noinline]]
+#define RIFT_ALWAYS_INLINE [[gnu::always_inline]] inline
+#elif defined(_MSC_VER)
+#define RIFT_COLD __declspec(noinline)
+#define RIFT_ALWAYS_INLINE __forceinline
+#else
+#define RIFT_COLD
+#define RIFT_ALWAYS_INLINE inline
+#endif
+
 namespace rift {
 
 inline constexpr size_t quad_limit = 12'288;
@@ -106,7 +117,26 @@ struct View {
     const Control* find(std::string_view name) const;
     const Control* hit(Point p) const;
     // A semantic or controller action must be reachable at the clipped center.
-    bool actionable(const Control& c) const { return c.enabled && hit(c.bounds.center()) == &c; }
+    bool actionable(const Control& c) const {
+        if (!c.enabled) {
+            return false;
+        }
+        const Point p = c.bounds.center();
+        if (!c.bounds.contains(p)) {
+            return false;
+        }
+        const Control* base = controls.data();
+        const Control* end = base + controls.size();
+        if (&c >= base && &c < end) {
+            for (const Control* it = &c + 1; it < end; ++it) {
+                if (it->bounds.contains(p)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return hit(p) == &c;
+    }
 };
 
 enum class EventKind : uint8_t {
@@ -135,31 +165,33 @@ struct Intent {
     explicit operator bool() const { return bool(target); }
 };
 
+class Scene;
+
 // Storage is fixed. Allocate Ui once in host-owned persistent memory, off small stacks.
 // Not thread safe. A published View expires at the next successful finish().
 class Ui final {
   public:
-    Ui() = default;
+    Ui();
     Ui(const Ui&) = delete;
     Ui& operator=(const Ui&) = delete;
 
     [[nodiscard]] Error begin(Rect bounds, uint16_t pages = 0, Image white = {});
     [[nodiscard]] Error finish();
-    void reject(Error error);
+    RIFT_COLD void reject(Error error);
     Error error() const { return error_; }
     View view() const;
     bool recording() const { return recording_; }
-    Rect clip() const;
+    Rect clip() const { return recording_ ? active_clip_ : banks_[front_].bounds; }
     void push_clip(Rect area);
     void pop_clip();
 
-    void fill(Rect area, Color color);
-    void gradient(Rect area, Color top, Color bottom);
+    RIFT_ALWAYS_INLINE void fill(Rect area, Color color);
+    RIFT_ALWAYS_INLINE void gradient(Rect area, Color top, Color bottom);
     void stroke(Rect area, float width, Color color);
-    void line(Point a, Point b, float width, Color color);
-    void image(Rect area, Image source, Color tint = {});
+    RIFT_ALWAYS_INLINE void line(Point a, Point b, float width, Color color);
+    RIFT_ALWAYS_INLINE void image(Rect area, Image source, Color tint = {});
     void sprite(Rect area, Image source, Pose pose, Color tint = {});
-    void polygon(std::array<Point, 4> points, Color top, Color bottom);
+    RIFT_ALWAYS_INLINE void polygon(std::array<Point, 4> points, Color top, Color bottom);
     // inset_dst is in logical units, inset_uv is relative to the whole texture.
     void nine_slice(Rect area, Image source, Insets inset_dst, Insets inset_uv, Color tint = {});
 
@@ -179,6 +211,8 @@ class Ui final {
     bool navigation() const { return navigation_; }
 
   private:
+    friend class Scene;
+    static constexpr size_t name_table_size = control_limit * 2;
     struct Bank {
         Rect bounds{};
         std::array<Quad, quad_limit> quads;
@@ -188,21 +222,53 @@ class Ui final {
     };
     Bank& back() { return banks_[1 - front_]; }
     bool ready();
+    RIFT_COLD void not_ready();
+    RIFT_COLD bool acquire_batch(uint16_t page);
+    RIFT_COLD void line_small(Point a, Point b, float width, Color color);
     bool check(Image image);
-    void emit(const Quad& quad, uint16_t page);
+    static bool valid_image(Image image, uint16_t pages) {
+        if (image.page > pages) {
+            return false;
+        }
+        const Rect uv = image.uv;
+        if (image.page == 0) {
+            return uv.x == 0.f && uv.y == 0.f && uv.w == 1.f && uv.h == 1.f;
+        }
+        return (int(uv.x >= 0.f) & int(uv.y >= 0.f) & int(uv.w > 0.f) & int(uv.h > 0.f) &
+                int((uv.x + uv.w) <= 1.f) & int((uv.y + uv.h) <= 1.f)) != 0;
+    }
+    bool overlaps_clip(float x0, float y0, float x1, float y1) const {
+        const float cx0 = x0 > active_clip_.x ? x0 : active_clip_.x;
+        const float cy0 = y0 > active_clip_.y ? y0 : active_clip_.y;
+        const float cx1 = x1 < active_clip_right_ ? x1 : active_clip_right_;
+        const float cy1 = y1 < active_clip_bottom_ ? y1 : active_clip_bottom_;
+        return (int(cx1 > cx0) & int(cy1 > cy0)) != 0;
+    }
+    RIFT_ALWAYS_INLINE void emit_rect(float x, float y, float right, float base, Rect uv, Color top,
+                                      Color bottom, uint16_t page);
+    RIFT_ALWAYS_INLINE void emit_quad(std::array<Point, 4> points, Rect uv, Color top, Color bottom,
+                                      uint16_t page);
     void rectangle(Rect area, Image source, Color top, Color bottom);
     void quad(std::array<Point, 4> points, Image source, Color top, Color bottom);
     void reconcile();
     void navigate(EventKind kind);
 
-    std::array<Bank, 2> banks_{};
-    std::array<Rect, clip_limit + 1> clips_{};
-    std::array<uint16_t, control_limit * 2> names_{};
+    std::array<Bank, 2> banks_;
+    std::array<Rect, clip_limit + 1> clips_;
+    std::array<uint16_t, name_table_size> names_;
+    std::array<uint16_t, control_limit> used_name_slots_;
+    Bank* back_ = nullptr;
+    Batch* active_batch_ = nullptr;
+    Rect active_clip_{};
+    float active_clip_right_ = 0, active_clip_bottom_ = 0;
     size_t front_ = 0;
     uint64_t revision_ = 0;
     uint16_t depth_ = 0, pages_ = 0;
+    uint16_t used_name_count_ = 0;
+    uint16_t active_page_ = UINT16_MAX;
     Error error_ = Error::ok;
     bool recording_ = false;
+    bool ok_recording_ = false;
     Image white_{};
     Name focus_{}, capture_{}, hover_{};
     Point pointer_position_{}, press_position_{};
@@ -210,6 +276,155 @@ class Ui final {
     uint64_t pointer_id_ = 0, touch_device_ = 0;
     bool has_pointer_ = false, pointer_active_ = false, navigation_ = false;
 };
+
+RIFT_ALWAYS_INLINE void Ui::emit_rect(float x, float y, float right, float base, Rect uv, Color top,
+                                      Color bottom, uint16_t page) {
+    Bank& b = *back_;
+    uint32_t qcount = b.quad_count;
+    if (qcount == quad_limit || active_page_ != page) [[unlikely]] {
+        if (!acquire_batch(page)) {
+            return;
+        }
+        qcount = b.quad_count;
+    }
+    Quad& dst = b.quads[qcount];
+    dst.xy[0] = {x, y};
+    dst.xy[1] = {right, y};
+    dst.xy[2] = {right, base};
+    dst.xy[3] = {x, base};
+    dst.uv = uv;
+    dst.top = top;
+    dst.bottom = bottom;
+    b.quad_count = qcount + 1;
+    ++active_batch_->count;
+}
+
+RIFT_ALWAYS_INLINE void Ui::emit_quad(std::array<Point, 4> points, Rect uv, Color top, Color bottom,
+                                      uint16_t page) {
+    Bank& b = *back_;
+    uint32_t qcount = b.quad_count;
+    if (qcount == quad_limit || active_page_ != page) [[unlikely]] {
+        if (!acquire_batch(page)) {
+            return;
+        }
+        qcount = b.quad_count;
+    }
+    Quad& dst = b.quads[qcount];
+    dst.xy = points;
+    dst.uv = uv;
+    dst.top = top;
+    dst.bottom = bottom;
+    b.quad_count = qcount + 1;
+    ++active_batch_->count;
+}
+
+RIFT_ALWAYS_INLINE void Ui::fill(Rect area, Color color) {
+    if (!ok_recording_) [[unlikely]] {
+        return not_ready();
+    }
+    if (!valid(area)) [[unlikely]] {
+        return reject(Error::geometry);
+    }
+    const float x = area.x, y = area.y, right = x + area.w, base = y + area.h;
+    if (!overlaps_clip(x, y, right, base) || !color.a) [[unlikely]] {
+        ++back_->culled;
+        return;
+    }
+    emit_rect(x, y, right, base, white_.uv, color, color, white_.page);
+}
+
+RIFT_ALWAYS_INLINE void Ui::gradient(Rect area, Color top, Color bottom) {
+    if (!ok_recording_) [[unlikely]] {
+        return not_ready();
+    }
+    if (!valid(area)) [[unlikely]] {
+        return reject(Error::geometry);
+    }
+    const float x = area.x, y = area.y, right = x + area.w, base = y + area.h;
+    if (!overlaps_clip(x, y, right, base) || !(top.a | bottom.a)) [[unlikely]] {
+        ++back_->culled;
+        return;
+    }
+    emit_rect(x, y, right, base, white_.uv, top, bottom, white_.page);
+}
+
+RIFT_ALWAYS_INLINE void Ui::image(Rect area, Image source, Color tint) {
+    if (!ok_recording_) [[unlikely]] {
+        return not_ready();
+    }
+    if (!valid_image(source, pages_)) [[unlikely]] {
+        return reject(Error::texture);
+    }
+    if (!valid(area)) [[unlikely]] {
+        return reject(Error::geometry);
+    }
+    const float x = area.x, y = area.y, right = x + area.w, base = y + area.h;
+    if (!overlaps_clip(x, y, right, base) || !tint.a) [[unlikely]] {
+        ++back_->culled;
+        return;
+    }
+    emit_rect(x, y, right, base, source.uv, tint, tint, source.page);
+}
+
+RIFT_ALWAYS_INLINE void Ui::polygon(std::array<Point, 4> p, Color top, Color bottom) {
+    if (!ok_recording_) [[unlikely]] {
+        return not_ready();
+    }
+    if (!(int(valid(p[0])) & int(valid(p[1])) & int(valid(p[2])) & int(valid(p[3])))) [[unlikely]] {
+        return reject(Error::geometry);
+    }
+    const float x01_lo = p[0].x < p[1].x ? p[0].x : p[1].x;
+    const float x01_hi = p[0].x > p[1].x ? p[0].x : p[1].x;
+    const float x23_lo = p[2].x < p[3].x ? p[2].x : p[3].x;
+    const float x23_hi = p[2].x > p[3].x ? p[2].x : p[3].x;
+    const float min_x = x01_lo < x23_lo ? x01_lo : x23_lo;
+    const float max_x = x01_hi > x23_hi ? x01_hi : x23_hi;
+    const float y01_lo = p[0].y < p[1].y ? p[0].y : p[1].y;
+    const float y01_hi = p[0].y > p[1].y ? p[0].y : p[1].y;
+    const float y23_lo = p[2].y < p[3].y ? p[2].y : p[3].y;
+    const float y23_hi = p[2].y > p[3].y ? p[2].y : p[3].y;
+    const float min_y = y01_lo < y23_lo ? y01_lo : y23_lo;
+    const float max_y = y01_hi > y23_hi ? y01_hi : y23_hi;
+    if (!overlaps_clip(min_x, min_y, max_x, max_y) || !(top.a | bottom.a)) [[unlikely]] {
+        ++back_->culled;
+        return;
+    }
+    emit_quad(p, white_.uv, top, bottom, white_.page);
+}
+
+RIFT_ALWAYS_INLINE void Ui::line(Point a, Point b, float width, Color color) {
+    if (!ok_recording_) [[unlikely]] {
+        return not_ready();
+    }
+    if (!valid(a) || !valid(b) || !(width >= 0.f && width <= coordinate_limit)) [[unlikely]] {
+        return reject(Error::geometry);
+    }
+    if (width == 0.f) [[unlikely]] {
+        return;
+    }
+    const float dx = b.x - a.x, dy = b.y - a.y;
+    const float len2 = dx * dx + dy * dy;
+    if (!(len2 > 1e-12f)) [[unlikely]] {
+        return line_small(a, b, width, color);
+    }
+    const float inv = (width * .5f) / std::sqrt(len2);
+    const float x = -dy * inv, y = dx * inv;
+    const float ax = std::abs(x), ay = std::abs(y);
+    const float min_x = (a.x < b.x ? a.x : b.x) - ax;
+    const float max_x = (a.x > b.x ? a.x : b.x) + ax;
+    const float min_y = (a.y < b.y ? a.y : b.y) - ay;
+    const float max_y = (a.y > b.y ? a.y : b.y) + ay;
+    if (!(int(min_x >= -coordinate_limit) & int(max_x <= coordinate_limit) &
+          int(min_y >= -coordinate_limit) & int(max_y <= coordinate_limit))) [[unlikely]] {
+        return reject(Error::geometry);
+    }
+    if (!overlaps_clip(min_x, min_y, max_x, max_y) || !color.a) [[unlikely]] {
+        ++back_->culled;
+        return;
+    }
+    emit_quad({{{a.x - x, a.y - y}, {b.x - x, b.y - y}, {b.x + x, b.y + y}, {a.x + x, a.y + y}}},
+              white_.uv, color, color, white_.page);
+}
 
 // RAII for successful and rejected scopes alike. Nonmovable to keep nesting local.
 class Clip final {

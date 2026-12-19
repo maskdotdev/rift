@@ -5,25 +5,10 @@
 
 namespace rift {
 namespace {
-bool extent(float n) {
+constexpr bool extent(float n) {
     return n >= 0 && n <= coordinate_limit;
 }
 } // namespace
-
-Rect Rect::inset(Insets d) const {
-    const float width = std::max(0.f, w - d.left - d.right);
-    const float height = std::max(0.f, h - d.top - d.bottom);
-    return {x + d.left, y + d.top, width, height};
-}
-Rect intersect(Rect a, Rect b) {
-    const float x = std::max(a.x, b.x);
-    const float y = std::max(a.y, b.y);
-    return {x, y, std::max(0.f, std::min(a.right(), b.right()) - x),
-            std::max(0.f, std::min(a.bottom(), b.bottom()) - y)};
-}
-Rect centered(Point p, float width, float height) {
-    return {p.x - width * .5f, p.y - height * .5f, width, height};
-}
 
 Viewport Viewport::fit(int width, int height, Insets d, float scale) {
     if (width < 1 || height < 1 || width > 65536 || height > 65536 ||
@@ -81,26 +66,15 @@ bool split(Rect area, Axis axis, float gap, std::span<const Track> tracks, std::
     return true;
 }
 
-bool Grid::usable() const {
-    if (!valid(viewport) || viewport.empty() || columns == 0 || columns > 4096 || count > 1'000'000 ||
-        !(cell_height >= 1 && cell_height <= 65536) || !extent(gap) || !std::isfinite(offset)) {
-        return false;
-    }
-    return viewport.w > gap * float(columns - 1);
-}
-double Grid::max_offset() const {
-    if (!usable() || count == 0) {
-        return 0;
-    }
-    const uint32_t rows = (count + columns - 1) / columns;
-    return std::max(0., double(rows) * (double(cell_height) + gap) - gap - viewport.h);
-}
 Range Grid::visible() const {
     if (!usable() || count == 0) {
         return {};
     }
     const double step = double(cell_height) + gap;
-    const double top = std::clamp(offset, 0., max_offset());
+    const uint32_t rows = (count + columns - 1) / columns;
+    const double raw_max = double(rows) * step - gap - viewport.h;
+    const double limit_offset = raw_max > 0. ? raw_max : 0.;
+    const double top = std::clamp(offset, 0., limit_offset);
     const auto first = uint32_t(std::floor((top + gap) / step));
     const auto last = uint32_t(std::ceil((top + viewport.h) / step));
     const auto limit = [this](uint32_t row) {
@@ -112,9 +86,12 @@ bool Grid::reveal(uint32_t index) {
     if (!usable() || index >= count) {
         return false;
     }
-    const double top = double(index / columns) * (double(cell_height) + gap);
+    const double step = double(cell_height) + gap;
+    const double top = double(index / columns) * step;
     const double bottom = top + cell_height;
-    const double limit = max_offset();
+    const uint32_t rows = (count + columns - 1) / columns;
+    const double raw_max = double(rows) * step - gap - viewport.h;
+    const double limit = raw_max > 0. ? raw_max : 0.;
     offset = std::clamp(offset, 0., limit);
     if (top < offset || cell_height > viewport.h) {
         offset = top;
@@ -123,34 +100,5 @@ bool Grid::reveal(uint32_t index) {
     }
     offset = std::clamp(offset, 0., limit);
     return true;
-}
-Rect Grid::cell(uint32_t i) const {
-    if (!usable() || i >= count) {
-        return {};
-    }
-    const float width = (viewport.w - float(columns - 1) * gap) / float(columns);
-    const double top = std::clamp(offset, 0., max_offset());
-    return {viewport.x + float(i % columns) * (width + gap),
-            viewport.y + float(double(i / columns) * (double(cell_height) + gap) - top), width,
-            cell_height};
-}
-
-bool Isometric::usable() const {
-    return valid(origin) && width >= .001f && height >= .001f && extent(width) && extent(height);
-}
-Point Isometric::project(Point tile, float z) const {
-    if (!usable()) {
-        return {};
-    }
-    return {origin.x + (tile.x - tile.y) * width * .5f,
-            origin.y + (tile.x + tile.y) * height * .5f - z};
-}
-Point Isometric::ground(Point p) const {
-    if (!usable()) {
-        return {};
-    }
-    const float a = (p.x - origin.x) / width;
-    const float b = (p.y - origin.y) / height;
-    return {b + a, b - a};
 }
 } // namespace rift

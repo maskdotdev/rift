@@ -15,12 +15,27 @@ class Font final {
     Font() = default;
     Font(std::span<const Glyph> glyphs, uint16_t page, int width, int height, int em, int cap_height);
     explicit operator bool() const { return fallback_ != nullptr; }
-    const Glyph& glyph(uint32_t scalar) const;
-    Image image(const Glyph& glyph) const;
+    const Glyph& glyph(uint32_t scalar) const {
+        if (!fallback_) [[unlikely]] {
+            return missing_glyph();
+        }
+        if (scalar >= 32 && scalar - 32 < glyphs_.size() && glyphs_[scalar - 32].scalar == scalar)
+            [[likely]] {
+            return glyphs_[scalar - 32];
+        }
+        return glyph_slow(scalar);
+    }
+    Image image(const Glyph& g) const {
+        return {page_,
+                {g.x * inverse_width_, g.y * inverse_height_, g.width * inverse_width_,
+                 g.height * inverse_height_}};
+    }
     float scale(float size) const { return size * inverse_em_; }
     float cap_height() const { return cap_height_; }
 
   private:
+    static const Glyph& missing_glyph();
+    const Glyph& glyph_slow(uint32_t scalar) const;
     std::span<const Glyph> glyphs_{};
     const Glyph* fallback_ = nullptr;
     uint16_t page_ = 0;

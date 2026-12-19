@@ -29,16 +29,48 @@ inline void flames(Tile& tile, const Cue& cue, int ms, float lift) {
         if (h < 2) {
             continue;
         }
-        for (int j = 0; j < h; ++j) {
-            const float t = float(j) / float(h);
-            const float bend = float(f.sway) * t *
+        const int row_max = -z - Tile::top;
+        const int row_min = -z - (h - 1) - Tile::top;
+        const int j_start = row_max >= Tile::height ? row_max - Tile::height + 1 : 0;
+        const int j_end = row_min < 0 ? h + row_min : h;
+        if (j_start >= j_end) {
+            continue;
+        }
+        const int d_lo = -z - (j_end - 1) - Tile::top;
+        const int d_hi = -z - j_start - Tile::top + 1;
+        if (d_lo < tile.dirty_lo) {
+            tile.dirty_lo = d_lo;
+        }
+        if (d_hi > tile.dirty_hi) {
+            tile.dirty_hi = d_hi;
+        }
+        const float root_scaled = float(f.root) * (.7f + .3f * bloom);
+        const float f_lean = float(f.lean);
+        const float f_sway = float(f.sway);
+        const float rad_grow = float(f.radius) * grow;
+        const float inv_h = 1.f / float(h);
+        for (int j = j_start; j < j_end; ++j) {
+            const float t = float(j) * inv_h;
+            const float bend = f_sway * t *
                                (wave(j * 14 - ms * 2 + phase) + .37f * wave(j * 35 - ms * 3 + phase));
-            const float motion = float(f.root) * (.7f + .3f * bloom) + float(f.lean) * ease(t);
+            const float motion = root_scaled + f_lean * ease(t);
             const int x = round_px(motion * taper + bend);
             const float tapering = (1 - t) * (1 + .4f * wave(phase + 18 * j - 2 * ms));
-            const int r = std::max(1, round_px(float(f.radius) * grow * tapering));
-            const int y = -z - j;
+            const int r = std::max(1, round_px(rad_grow * tapering));
+            const int row_i = -z - j - Tile::top;
+            auto& row = tile.rows[size_t(row_i)];
             int outer = r + 1;
+            const int span_a = x - outer > Tile::left ? x - outer - Tile::left : 0;
+            const int span_b = (x + outer + 1 < Tile::right ? x + outer + 1 : Tile::right) - Tile::left;
+            if (span_a >= span_b) {
+                continue;
+            }
+            if (span_a < row.lo) {
+                row.lo = span_a;
+            }
+            if (span_b > row.hi) {
+                row.hi = span_b;
+            }
             for (size_t level = 0; level < std::size(levels); ++level) {
                 if (t >= climb[level]) {
                     break;
@@ -50,10 +82,10 @@ inline void flames(Tile& tile, const Cue& cue, int ms, float lift) {
                         : std::min(outer, int(float(r) * width[level + 1] * (1 - .5f * at)));
                 if (outer > inner) {
                     if (inner == -1) {
-                        tile.heat(x - outer, x + outer, y, levels[level]);
+                        tile.heat_row_pixels(row, x - outer, x + outer, levels[level]);
                     } else {
-                        tile.heat(x - outer, x - inner - 1, y, levels[level]);
-                        tile.heat(x + inner + 1, x + outer, y, levels[level]);
+                        tile.heat_row_pixels(row, x - outer, x - inner - 1, levels[level]);
+                        tile.heat_row_pixels(row, x + inner + 1, x + outer, levels[level]);
                     }
                 }
                 outer = inner;

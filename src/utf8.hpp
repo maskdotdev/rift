@@ -38,10 +38,22 @@ inline bool printable(uint32_t cp) {
     return cp >= 32 && !(cp >= 127 && cp < 160);
 }
 inline bool single_line(std::string_view text) {
-    while (!text.empty()) {
-        if (!printable(next(text))) {
+    const char* p = text.data();
+    const char* const end = p + text.size();
+    while (p < end) {
+        const auto c = uint8_t(*p);
+        if (c < 0x80) {
+            if (c < 32 || c == 127) {
+                return false;
+            }
+            ++p;
+            continue;
+        }
+        std::string_view rest(p, size_t(end - p));
+        if (!printable(next(rest))) {
             return false;
         }
+        p = rest.data();
     }
     return true;
 }

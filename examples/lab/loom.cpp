@@ -11,7 +11,7 @@ static_assert(patches % 512 == 0 && patches + 2000 < quad_limit);
 // row terms. Three trig pairs per row replace four trig calls per vertex.
 struct Phase {
     float s, c;
-    explicit Phase(float a = 0) : s(std::sin(a)), c(std::cos(a)) {}
+    explicit Phase(float a = 0) { fast_sincos(a, s, c); }
     float sine(Phase b) const { return s * b.c + c * b.s; }
     float cosine(Phase b) const { return c * b.c - s * b.s; }
 };
@@ -41,14 +41,18 @@ struct Strip {
         color = y < .48f   ? tint(rgb(0x657cfd, 161), aqua, y / .48f)
                 : y < .74f ? tint(aqua, rgb(0xf7efa3), (y - .48f) / .26f)
                            : tint(rgb(0xf7efa3), rgb(0xff7556), (y - .74f) / .26f);
+        const float base_x = field.x + field.w * (.04f + .14f * y);
+        const float step_x = field.w * .78f;
+        const float base_y = field.y + field.h * (.31f + y * .485f);
+        const float slope_y = -field.h * .095f;
+        const float fh = field.h;
         for (size_t i = 0; i < points.size(); ++i) {
             const auto& x = basis[i];
             const float wave =
                 (.095f * x.a.sine(a) + .079f * x.b.cosine(b) + .031f * x.c.sine(c)) * x.envelope;
-            const float u = .04f + .78f * x.u + .14f * y;
-            const float v = .31f + y * .485f - x.u * .095f + wave;
-            const Point p{field.x + field.w * u, field.y + field.h * v};
-            points[i] = {p, {p.x, p.y + thickness}};
+            const float px = base_x + step_x * x.u;
+            const float py = base_y + slope_y * x.u + fh * wave;
+            points[i] = {{px, py}, {px, py + thickness}};
         }
     }
 };
@@ -62,16 +66,27 @@ void loom(Ui& ui, const Model& model, Rect field) {
     // Compute every strip exactly once. Alternate two enclosing scissors to
     // force a batch boundary without hiding any ribbon pixels.
     Strip strip;
+    uint32_t built_row = UINT32_MAX;
     for (uint32_t group = 0; group < groups; ++group) {
         const Clip clip(ui, field.inset((group & 1) ? 2.f : 1.f));
-        for (uint32_t n = group * stride; n < (group + 1) * stride; ++n) {
-            const auto col = n % columns;
-            if (col == 0) {
-                strip.build(field, t, n / columns);
+        const uint32_t start = group * stride;
+        const uint32_t end = start + stride;
+        uint32_t n = start;
+        while (n < end) {
+            const uint32_t row = n / columns;
+            const uint32_t col0 = n - row * columns;
+            if (row != built_row) {
+                strip.build(field, t, row);
+                built_row = row;
             }
-            const auto& a = strip.points[col];
-            const auto& b = strip.points[col + 1];
-            ui.polygon({a.top, b.top, b.bottom, a.bottom}, strip.color, strip.color);
+            const uint32_t col_end = std::min(columns, col0 + (end - n));
+            const Color col_c = strip.color;
+            for (uint32_t col = col0; col < col_end; ++col) {
+                const auto& a = strip.points[col];
+                const auto& b = strip.points[col + 1];
+                ui.polygon({a.top, b.top, b.bottom, a.bottom}, col_c, col_c);
+            }
+            n += col_end - col0;
         }
     }
 }

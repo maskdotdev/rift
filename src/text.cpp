@@ -33,23 +33,16 @@ Font::Font(std::span<const Glyph> glyphs, uint16_t page, int width, int height, 
     inverse_height_ = 1.f / float(height);
     cap_height_ = float(cap);
 }
-const Glyph& Font::glyph(uint32_t code) const {
+const Glyph& Font::missing_glyph() {
     static constexpr Glyph missing{};
-    if (!fallback_) {
-        return missing;
-    }
-    if (code >= 32 && code - 32 < glyphs_.size() && glyphs_[code - 32].scalar == code) {
-        return glyphs_[code - 32];
-    }
+    return missing;
+}
+const Glyph& Font::glyph_slow(uint32_t code) const {
     auto it = std::lower_bound(glyphs_.begin(), glyphs_.end(), code,
                                [](const Glyph& g, uint32_t value) { return g.scalar < value; });
     return it != glyphs_.end() && it->scalar == code ? *it : *fallback_;
 }
-Image Font::image(const Glyph& g) const {
-    return {page_,
-            {g.x * inverse_width_, g.y * inverse_height_, g.width * inverse_width_,
-             g.height * inverse_height_}};
-}
+
 Metrics measure(const Font& font, std::string_view text, Type type) {
     if (!font) {
         return {Error::font, 0, 0};
@@ -61,10 +54,22 @@ Metrics measure(const Font& font, std::string_view text, Type type) {
     const float scale = font.scale(type.size);
     float width = 0;
     uint32_t count = 0;
-    while (!text.empty()) {
-        const auto code = detail::next(text);
-        if (!detail::printable(code)) {
-            return {Error::text, 0, 0};
+    const char* p = text.data();
+    const char* const end = p + text.size();
+    while (p < end) {
+        uint32_t code = uint8_t(*p);
+        if (code < 0x80) {
+            if (code < 32 || code == 127) {
+                return {Error::text, 0, 0};
+            }
+            ++p;
+        } else {
+            std::string_view rest(p, size_t(end - p));
+            code = detail::next(rest);
+            if (!detail::printable(code)) {
+                return {Error::text, 0, 0};
+            }
+            p = rest.data();
         }
         if (count != 0) {
             width += type.tracking;
@@ -121,8 +126,18 @@ void draw(Ui& ui, const Font& font, Line line, Rect box, Type type) {
         }
         x += g.advance * scale + type.tracking;
     };
-    while (!line.bytes.empty()) {
-        emit(font.glyph(detail::next(line.bytes)));
+    const char* p = line.bytes.data();
+    const char* const end = p + line.bytes.size();
+    while (p < end) {
+        uint32_t code = uint8_t(*p);
+        if (code < 0x80) {
+            ++p;
+        } else {
+            std::string_view rest(p, size_t(end - p));
+            code = detail::next(rest);
+            p = rest.data();
+        }
+        emit(font.glyph(code));
     }
     if (line.dots) {
         emit(font.glyph(0x2026));
@@ -234,19 +249,111 @@ ParagraphMetrics layout(Ui* ui, const Font& font, std::string_view text, Rect bo
 } // namespace
 
 void label(Ui& ui, const Font& font, std::string_view text, Rect box, Type type) {
-    if (ui.error() != Error::ok) {
+    if (ui.error() != Error::ok) [[unlikely]] {
         return;
     }
-    if (!valid(box)) {
+    if (!valid(box)) [[unlikely]] {
         return ui.reject(Error::geometry);
+    }
+    if (!font) [[unlikely]] {
+        return ui.reject(Error::font);
+    }
+    if (!(type.size > 0 && type.size <= 1024) || !(type.tracking >= 0 && type.tracking <= 1024) ||
+        type.align < Align::start || type.align > Align::end || text.size() > text_limit) [[unlikely]] {
+        return ui.reject(Error::text);
+    }
+    if (text.empty()) {
+        return;
+    }
+    if (box.empty()) {
+        if (!detail::single_line(text)) {
+            ui.reject(Error::text);
+        }
+        return;
+    }
+    constexpr size_t fast_cap = 128;
+    if (text.size() <= fast_cap) {
+        const float scale = font.scale(type.size);
+        std::array<const Glyph*, fast_cap> buf;
+        size_t count = 0;
+        float width = 0;
+        const char* p = text.data();
+        const char* const end = p + text.size();
+        while (p < end) {
+            uint32_t code = uint8_t(*p);
+            if (code < 0x80) [[likely]] {
+                if (code < 32 || code == 127) [[unlikely]] {
+                    return ui.reject(Error::text);
+                }
+                ++p;
+            } else {
+                std::string_view rest(p, size_t(end - p));
+                code = detail::next(rest);
+                if (!detail::printable(code)) [[unlikely]] {
+                    return ui.reject(Error::text);
+                }
+                p = rest.data();
+            }
+            const Glyph& g = font.glyph(code);
+            buf[count] = &g;
+            if (count != 0) {
+                width += type.tracking;
+            }
+            width += float(g.advance) * scale;
+            ++count;
+        }
+        size_t draw_count = count;
+        bool dots = false;
+        const Glyph* ellipsis = nullptr;
+        if (width > box.w) [[unlikely]] {
+            ellipsis = &font.glyph(0x2026);
+            float fit_w = ellipsis->advance * scale;
+            if (fit_w > box.w) {
+                return;
+            }
+            draw_count = 0;
+            while (draw_count < count) {
+                const float next_w = fit_w + buf[draw_count]->advance * scale + type.tracking;
+                if (next_w > box.w) {
+                    break;
+                }
+                fit_w = next_w;
+                ++draw_count;
+            }
+            width = fit_w;
+            dots = true;
+        }
+        float x = box.x;
+        if (type.align == Align::center) {
+            x += (box.w - width) * .5f;
+        } else if (type.align == Align::end) {
+            x += box.w - width;
+        }
+        const float baseline = box.center().y + font.cap_height() * scale * .5f;
+        for (size_t i = 0; i < draw_count; ++i) {
+            const Glyph& g = *buf[i];
+            if (g.width && g.height) {
+                ui.image({x + g.left * scale, baseline - g.top * scale, g.width * scale,
+                          g.height * scale},
+                         font.image(g), type.color);
+            }
+            x += g.advance * scale + type.tracking;
+        }
+        if (dots) {
+            const Glyph& g = *ellipsis;
+            if (g.width && g.height) {
+                ui.image({x + g.left * scale, baseline - g.top * scale, g.width * scale,
+                          g.height * scale},
+                         font.image(g), type.color);
+            }
+        }
+        return;
     }
     const auto metrics = measure(font, text, type);
     if (metrics.error != Error::ok) {
         return ui.reject(metrics.error);
     }
-    if (!text.empty() && !box.empty()) {
-        draw(ui, font, fit(font, type, {text, metrics.width}, box.w, false), box, type);
-    }
+    draw(ui, font, fit(font, type, {text, metrics.width}, box.w, false), box, type);
 }
 
 ParagraphMetrics measure_paragraph(const Font& font, std::string_view text, Rect box, Type type,

@@ -20,14 +20,35 @@ inline Portal portal(int ms) {
 }
 
 // Draw differentially rotating streams, narrowing as they spiral into shadow.
-inline void stream(Tile& tile, Portal g, int start, int sweep, int r0, int r1, int width, Ink c) {
+template <int Sweep>
+inline void stream(Tile& tile, Portal g, int start, int r0, int r1, int width, Ink c) {
+    static_assert(Sweep > 0 && Sweep % 8 == 0);
+    constexpr int taper_span = Sweep / 4;
     auto previous = g.polar(start, r0);
+    if (width == 0) {
+        for (int a = 8; a <= Sweep; a += 8) {
+            const int r = r0 + (r1 - r0) * a / Sweep;
+            const auto next = g.polar(start + a, r);
+            if (a == 8) {
+                tile.line(previous, next, c, 0, false);
+            } else {
+                tile.line_continue(previous, next, c, 0);
+            }
+            previous = next;
+        }
+        return;
+    }
     int last_nib = -1;
-    for (int a = 8; a <= sweep; a += 8) {
-        const int r = r0 + (r1 - r0) * a / sweep;
+    for (int a = 8; a <= Sweep; a += 8) {
+        const int r = r0 + (r1 - r0) * a / Sweep;
         const auto next = g.polar(start + a, r);
-        const int nib = width * std::min({a, sweep - a, sweep / 4}) / (sweep / 4);
-        tile.line(previous, next, c, nib, nib <= last_nib);
+        const int edge = a < Sweep - a ? a : Sweep - a;
+        const int nib = width * (edge < taper_span ? edge : taper_span) / taper_span;
+        if (nib <= last_nib) {
+            tile.line_continue(previous, next, c, nib);
+        } else {
+            tile.line(previous, next, c, nib, false);
+        }
         previous = next;
         last_nib = nib;
     }
@@ -52,8 +73,8 @@ inline void gate(Tile& tile, Writer& w, const Cue& cue, int ms) {
     for (int i = 0; i < 5; ++i) {
         const int a = t + i * 205;
         const int outer = r * (145 + roll(cue.seed, i, 52)) / 100;
-        stream(tile, g, a, 352, outer, r, 1, shade);
-        stream(tile, g, a + 48, 296, outer - 3, r, 0, bright);
+        stream<352>(tile, g, a, outer, r, 1, shade);
+        stream<296>(tile, g, a + 48, outer - 3, r, 0, bright);
         const auto q = g.polar(a, outer);
         tile.star(q.x, q.y, 3, 4, bright, core);
     }
@@ -66,11 +87,11 @@ inline void gate(Tile& tile, Writer& w, const Cue& cue, int ms) {
     for (int i = 0; i < 7; ++i) {
         const int a = i * 146 + t;
         const int end = (i % 2 ? 5 : 3) * r / 10;
-        stream(tile, g, a, 456, r + 2, end, r / 13, shade);
-        stream(tile, g, a, 336, r + 2, (end * 2 + r) / 3, r / 22, mid);
-        stream(tile, g, a, 208, r + 1, (end + r * 2) / 3, 1, bright);
-        stream(tile, g, a + 20, 112, r + 1, r - 3, 0, core);
-        stream(tile, g, a + 96, 352, r * 2 / 3, r / 4, 0, rim);
+        stream<456>(tile, g, a, r + 2, end, r / 13, shade);
+        stream<336>(tile, g, a, r + 2, (end * 2 + r) / 3, r / 22, mid);
+        stream<208>(tile, g, a, r + 1, (end + r * 2) / 3, 1, bright);
+        stream<112>(tile, g, a + 20, r + 1, r - 3, 0, core);
+        stream<352>(tile, g, a + 96, r * 2 / 3, r / 4, 0, rim);
     }
     for (int i = 0; i < 32; ++i) {
         const auto pt = g.polar(roll(cue.seed, i, 1024) + t / 3, (i * 17 % 55 + 10) * r / 100);

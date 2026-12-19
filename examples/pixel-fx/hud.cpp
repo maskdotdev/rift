@@ -19,17 +19,33 @@ void digits3(char* field, uint32_t n) {
 float width(std::string_view text, float px) {
     return (6 * float(text.size()) - 1) * px;
 }
-void words(Ui& ui, Point center, std::string_view text, float px, Color c) {
+constexpr auto make_font_lut() {
     constexpr std::string_view font = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-/+:#";
+    std::array<int8_t, 128> lut{};
+    for (auto& v : lut) {
+        v = -1;
+    }
+    for (size_t i = 0; i < font.size(); ++i) {
+        lut[size_t(uint8_t(font[i]))] = int8_t(i);
+    }
+    return lut;
+}
+inline constexpr auto font_lut = make_font_lut();
+
+void words(Ui& ui, Point center, std::string_view text, float px, Color c) {
     float x = std::round(center.x - width(text, px) * .5f);
     const float y = std::round(center.y - 3.5f * px);
+    const float gw = 5.f * px, gh = 7.f * px, adv = 6.f * px;
     for (char letter : text) {
-        const auto i = font.find(letter);
-        if (i != std::string_view::npos) {
-            const auto glyph = sprite(1028 + 22 * int(i % 32), 1157 + 27 * int(i / 32), 15, 21);
-            ui.image({x, y, 5 * px, 7 * px}, glyph, c);
+        const uint8_t ch = uint8_t(letter);
+        if (ch < 128u) {
+            const int8_t i = font_lut[ch];
+            if (i >= 0) {
+                const auto glyph = sprite(1028 + 22 * (i & 31), 1157 + 27 * (i >> 5), 15, 21);
+                ui.image({x, y, gw, gh}, glyph, c);
+            }
         }
-        x += 6 * px;
+        x += adv;
     }
 }
 void diamond(Ui& ui, Point p, int r, Color color) {
