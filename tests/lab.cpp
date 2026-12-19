@@ -38,7 +38,8 @@ void sizes(App& app) {
     for (const auto& port : ports) {
         CHECK(port.scale > 0);
         CHECK(app.render(port) == Error::ok);
-        for (auto id : {"scene.orbit", "scene.vault", "scene.loom"}) {
+        for (const auto& experiment : experiments) {
+            const auto id = experiment.id;
             activate(app, id);
             CHECK(app.render(port) == Error::ok);
             for (auto load : {"load.low", "load.medium", "load.high"}) {
@@ -60,16 +61,35 @@ void sizes(App& app) {
                     case Mode::vault:
                         CHECK(cells.first < cells.end && cells.end <= load_count);
                         CHECK(cells.end - cells.first <= 12 * 9);
-                        CHECK(v.controls.size() <= 11 + cells.end - cells.first);
+                        CHECK(v.controls.size() <=
+                              std::size(experiments) + 8 + cells.end - cells.first);
                         break;
                     case Mode::loom:
                         CHECK(v.quads.size() >= 8192 && v.batches.size() == load_count + 3);
                         CHECK(cells.end == 0);
                         break;
+                    case Mode::pond:
+                    case Mode::city:
+                    case Mode::flare:
+                        CHECK(cells.end == 0 && v.quads.size() > load_count);
+                        CHECK(v.find(experiment.styles[0].id) && v.find(experiment.styles[1].id));
+                        break;
                     }
                     for (const auto& c : v.controls) {
                         CHECK(!c.enabled || v.actionable(c));
                         CHECK(intersect(c.bounds, port.safe) == c.bounds);
+                    }
+                }
+                if (experiment.styles[0].id) {
+                    for (auto style : {1u, 0u}) {
+                        const auto* choice = experiment.styles[style].id;
+                        activate(app, choice);
+                        for (auto elapsed : {160u, 1024u, 5500u}) {
+                            app.advance(elapsed);
+                            CHECK(app.render(port) == Error::ok);
+                            CHECK(app.ui.view().find(choice)->selected);
+                            CHECK(app.ui.view().quads.size() < 11000);
+                        }
                     }
                 }
             }
@@ -105,6 +125,55 @@ void state_roundtrip(App& app) {
         CHECK(!reload::restore(*other, broken));
         CHECK(reload::save(*other, copy) && state == copy);
     }
+}
+void migration_and_motion() {
+    auto app = std::make_unique<App>();
+    const auto phone = viewport(390, 844);
+    // The three-scene lab saved mode, three loads, time, pause, anchor and slot.
+    reload::State legacy{2, 8, {1, 2, 2, 0, 0, 1, scroll_units, 1000000}};
+    CHECK(reload::restore(*app, legacy));
+    CHECK(app->render(phone) == Error::ok);
+    CHECK(app->ui.view().find("slot.1000000")->selected);
+    reload::State current, copy;
+    CHECK(reload::save(*app, current));
+    auto bad = legacy;
+    bad.words[0] = 3;
+    CHECK(!reload::restore(*app, bad));
+    bad = legacy;
+    ++bad.count;
+    CHECK(!reload::restore(*app, bad));
+    CHECK(reload::save(*app, copy) && current == copy);
+
+    activate(*app, "scene.city");
+    CHECK(app->render(phone) == Error::ok);
+    CHECK(app->model.workload() == 100 && !app->model.alternate());
+    activate(*app, "city.dawn");
+    CHECK(app->model.paused && app->model.blend() == 1.f);
+    activate(*app, "motion.pause");
+    CHECK(app->render(phone) == Error::ok);
+    activate(*app, "city.night");
+    app->advance(600);
+    CHECK(app->model.blend() == .5f);
+    CHECK(app->render(viewport(844, 390)) == Error::ok && app->model.blend() == .5f);
+    app->record_build(123);
+    app->record_present(0, false);
+    app->record_present(500000000, false);
+    CHECK(app->fps() == 2.);
+    CHECK(reload::save(*app, current));
+    bad = current;
+    bad.words[bad.count - 1] = transition_ms + 1;
+    CHECK(!reload::restore(*app, bad) && app->fps() == 2.);
+    CHECK(reload::save(*app, copy) && current == copy);
+    auto other = std::make_unique<App>();
+    CHECK(reload::restore(*other, current));
+    CHECK(other->model.blend() == .5f && !other->model.alternate());
+    CHECK(other->fps() == 0. && other->history.size() == 0);
+    app->advance(407);
+    other->advance(182);
+    other->advance(225);
+    CHECK(reload::save(*app, current) && reload::save(*other, copy) && current == copy);
+    other->advance(UINT32_MAX);
+    CHECK(other->model.blend() == 0.f && other->model.time_ms < cycle_ms);
 }
 void interaction() {
     auto client = std::make_unique<Client<App>>();
@@ -215,13 +284,65 @@ void timing() {
         CHECK(data.at(0) == samples[(i + 1 - count) % samples.size()]);
     }
 }
+void presentation() {
+    auto app = std::make_unique<App>();
+    auto state = std::make_unique<Snapshot>();
+    const auto port = viewport(1280, 720);
+    CHECK(app->render(port) == Error::ok);
+    for (unsigned i = 0; i < 40; ++i) {
+        app->advance(16);
+        app->record_build(125);
+    }
+    auto json = [&]() { return std::string_view(state->read(*app, port.scale)); };
+    CHECK(json().find("\"fps\":null") != std::string_view::npos);
+    // Count intervals, excluding the first present and every intermediate layout.
+    for (uint64_t i = 0; i <= 30; ++i) {
+        app->record_present(i * 500000000 / 30, i == 0);
+        CHECK(app->render(port) == Error::ok);
+        CHECK(app->fps() == (i == 30 ? 60. : 0.));
+    }
+    CHECK(json().find("\"fps\":60.0") != std::string_view::npos);
+    CHECK(app->render({}) == Error::viewport && app->fps() == 60.);
+    CHECK(agent::tap(app->ui, "motion.pause").status != agent::Status::activated);
+    CHECK(app->render(port) == Error::ok && app->fps() == 60.);
+    // Long stalls affect measured cadence, even though gameplay steps are capped.
+    app->record_present(1000000000, false);
+    CHECK(app->fps() == 2.);
+    app->record_present(2000000000, true);
+    CHECK(app->fps() == 0.);
+    app->record_present(2500000000, false);
+    CHECK(app->fps() == 2.);
+    app->record_present(500, false);
+    CHECK(app->fps() == 0.);
+    app->record_present(500000500, false);
+    activate(*app, "motion.pause");
+    CHECK(app->fps() == 0. && json().find("\"fps\":null") != std::string_view::npos);
+    app->record_present(5000000500, false);
+    activate(*app, "motion.pause");
+    app->record_present(6000000500, false);
+    CHECK(app->fps() == 0.);
+    app->record_present(6500000500, false);
+    CHECK(app->fps() == 2.);
+    activate(*app, "load.medium");
+    CHECK(app->fps() == 0.);
+    app->record_present(0, false);
+    app->record_present(500000000, false);
+    CHECK(app->fps() == 2.);
+    CHECK(app->render(viewport(390, 844)) == Error::ok && app->fps() == 0.);
+    app->record_present(0, false);
+    app->record_present(500000000, false);
+    activate(*app, "scene.city");
+    CHECK(app->fps() == 0.);
+}
 } // namespace
 int main() {
     auto app = std::make_unique<project::App>();
     timing();
+    presentation();
     resets();
     stopped_rows();
     interaction();
+    migration_and_motion();
     sizes(*app);
     state_roundtrip(*app);
 }

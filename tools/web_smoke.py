@@ -17,20 +17,27 @@ class Quiet(SimpleHTTPRequestHandler):
 
 
 def check_lab(page, expect, capture, tap, center):
-    expect("s.scene === 'Orbit' && s.workload === 4096 && s.samples >= 10")
+    expect("s.scene === 'Orbit' && s.workload === 4096 && s.samples >= 10 && s.fps > 0")
     capture("lab-orbit")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect("s.ui.bounds_px[2] === 390 && s.fps > 0")
+    capture("lab-orbit-phone")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    expect("s.ui.bounds_px[2] === 1280")
     page.keyboard.press("3")
     expect("s.scene === 'Loom' && s.ui.batches === 4")
     tap("load.high")
-    expect("s.workload === 512 && s.ui.batches === 515")
+    expect("s.workload === 512 && s.ui.batches === 515 && s.fps > 0")
+    capture("lab-loom")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect("s.ui.bounds_px[2] === 390 && s.fps > 0")
+    capture("lab-loom-phone")
     tap("motion.pause")
-    expect("s.paused")
+    expect("s.paused && s.fps === null")
     frozen = page.evaluate("window.rift.inspect().time_ms")
     tap("motion.step")
     expect(f"s.paused && s.time_ms === {(frozen + 16) % 120000}")
-    capture("lab-loom")
-    page.set_viewport_size({"width": 390, "height": 844})
-    expect("s.ui.bounds_px[2] === 390")
+    expect("s.fps === null")
     tap("scene.vault")
     expect("s.scene === 'Vault' && s.workload === 1000000")
     tap("vault.first")
@@ -61,6 +68,29 @@ def check_lab(page, expect, capture, tap, center):
     capture("lab-vault-wide")
     tap("motion.pause")
     expect("!s.paused && s.samples > 2 && s.selected_slot === 0")
+    for digit, scene, style, load in (
+        ("6", "Pond", "pond.feed", 96),
+        ("7", "City", "city.dawn", 196),
+        ("8", "Flare", "flare.finale", 3072),
+    ):
+        page.set_viewport_size({"width": 1280, "height": 720})
+        expect("s.ui.bounds_px[2] === 1280")
+        page.keyboard.press(digit)
+        expect(f"s.scene === '{scene}' && s.fps > 0")
+        capture("lab-" + scene.lower())
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect("s.ui.bounds_px[2] === 390")
+        tap("load.high")
+        tap(style)
+        expect(
+            f"s.workload === {load} && s.ui.controls.some(c => c.id === '{style}' && c.selected)"
+            " && s.fps > 0 && s.time_ms > 2100"
+        )
+        capture("lab-" + scene.lower() + "-phone")
+        tap("motion.pause")
+        expect("s.paused && s.fps === null")
+        tap("motion.pause")
+        expect("!s.paused && s.fps > 0")
 
 
 @contextmanager
@@ -114,7 +144,9 @@ def smoke(root: Path, evidence: Path, lab: bool = False):
                 viewport={"width": 1280, "height": 720}, has_touch=True, offline=offline
             )
             if offline:
-                page.on("request", lambda req: errors.append(req.url[:120]) if req.url != url else None)
+                page.on(
+                    "request", lambda req: errors.append(req.url[:120]) if req.url != url else None
+                )
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda msg: print(msg.type, msg.text[:400]))
             page.set_default_timeout(12000)

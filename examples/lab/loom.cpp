@@ -1,4 +1,4 @@
-#include "paint.hpp"
+#include "scenery.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -7,11 +7,6 @@ namespace {
 constexpr uint32_t columns = 128, rows = 64;
 constexpr uint32_t patches = columns * rows;
 static_assert(patches % 512 == 0 && patches + 2000 < quad_limit);
-Color blend(Color a, Color b, float t) {
-    const auto channel = [t](int x, int y) { return uint8_t(float(x) + float(y - x) * t); };
-    return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), channel(a.a, b.a)};
-}
-
 // sin(x+y) and cos(x+y) separate the fixed column terms from the animated
 // row terms. Three trig pairs per row replace four trig calls per vertex.
 struct Phase {
@@ -43,9 +38,9 @@ struct Strip {
         const float y = float(row) / float(rows - 1);
         const Phase a(y * 3.5f - t), b(y * 7 + t * .5f), c(t * .75f - y * 3.5f);
         const float thickness = std::max(1.1f, field.h * (.002f + .0038f * y));
-        color = y < .48f   ? blend(rgb(0x657cfd, 161), aqua, y / .48f)
-                : y < .74f ? blend(aqua, rgb(0xf7efa3), (y - .48f) / .26f)
-                           : blend(rgb(0xf7efa3), rgb(0xff7556), (y - .74f) / .26f);
+        color = y < .48f   ? tint(rgb(0x657cfd, 161), aqua, y / .48f)
+                : y < .74f ? tint(aqua, rgb(0xf7efa3), (y - .48f) / .26f)
+                           : tint(rgb(0xf7efa3), rgb(0xff7556), (y - .74f) / .26f);
         for (size_t i = 0; i < points.size(); ++i) {
             const auto& x = basis[i];
             const float wave =

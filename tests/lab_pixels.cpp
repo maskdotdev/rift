@@ -31,6 +31,22 @@ void compare(int width, int height) {
     project::Model m;
     m.mode = project::Mode::loom;
     const Rect region{0, 0, float(width), float(height)};
+    const auto compare_pixels = [&](bool save) {
+        size_t changed = 0;
+        for (int y = 0; y < height; ++y) {
+            auto* original = reference.get() + size_t(y) * bytes;
+            const auto* current =
+                static_cast<const unsigned char*>(surface->pixels) + y * surface->pitch;
+            if (save) {
+                std::memcpy(original, current, bytes);
+            } else {
+                for (size_t x = 0; x < bytes; x += 4) {
+                    changed += std::memcmp(original + x, current + x, 4) != 0;
+                }
+            }
+        }
+        return changed;
+    };
     for (uint32_t tick : {0u, 1440u, 3427u, 72166u}) {
         m.time_ms = tick;
         for (uint32_t level = 0; level < 3; ++level) {
@@ -42,18 +58,32 @@ void compare(int width, int height) {
             CHECK(ui->view().batches.size() == m.workload() + 1);
             CHECK(sdl::present(*painter, renderer, textures, ui->view(), 1));
             CHECK(painter->stats().draws == std::max(4u, m.workload()) + 1);
-            for (int y = 0; y < height; ++y) {
-                auto* original = reference.get() + size_t(y) * bytes;
-                const auto* current =
-                    static_cast<const unsigned char*>(surface->pixels) + y * surface->pitch;
-                if (level == 0) {
-                    std::memcpy(original, current, bytes);
-                } else {
-                    CHECK(std::memcmp(original, current, bytes) == 0);
-                }
-            }
+            CHECK(compare_pixels(level == 0) == 0);
         }
     }
+    // Two draws at a fixed pose must agree exactly. Moving time forward and
+    // changing only the style must both change pixels inside the scene.
+    const auto motion = [&](project::Mode mode, auto draw) {
+        m.mode = mode;
+        m.loads[size_t(mode)] = 2;
+        const auto differences = [&](uint32_t time, uint32_t blend, bool save = false) {
+            m.time_ms = time;
+            m.blend_ms = blend;
+            CHECK(ui->begin(region, 1, project::paint::white) == Error::ok);
+            draw(*ui, m, region);
+            CHECK(ui->finish() == Error::ok);
+            CHECK(sdl::present(*painter, renderer, textures, ui->view(), 1));
+            return compare_pixels(save);
+        };
+        const auto minimum = size_t(width) * size_t(height) / 200;
+        differences(1234, 0, true);
+        CHECK(differences(1234, 0) == 0);
+        CHECK(differences(1734, 0) > minimum);
+        CHECK(differences(1234, project::transition_ms) > minimum);
+    };
+    motion(project::Mode::pond, project::paint::pond);
+    motion(project::Mode::city, project::paint::city);
+    motion(project::Mode::flare, project::paint::flare);
     textures.release();
     SDL_DestroyRenderer(renderer);
     SDL_DestroySurface(surface);

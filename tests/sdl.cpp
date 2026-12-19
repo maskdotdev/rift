@@ -1,3 +1,4 @@
+#include "commands.hpp"
 #include <rift/inbox.hpp>
 #include <rift/sdl.hpp>
 #include <rift/textures.hpp>
@@ -102,6 +103,38 @@ void input() {
     e.type = SDL_EVENT_WINDOW_FOCUS_LOST;
     CHECK(sdl::translate(e, bounds, 400, 800, out) && out.kind == EventKind::cancel);
 }
+void number_row() {
+    struct Recorder {
+        Shortcut last = Shortcut::back;
+        bool bound = true;
+        bool shortcut(Shortcut key) {
+            last = key;
+            return bound;
+        }
+        bool input(Event) { std::abort(); }
+    } recorder;
+    constexpr std::string_view digits = "1234567890";
+    for (size_t i = 0; i < digits.size(); ++i) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = SDL_Keycode(digits[i]);
+        Shortcut key{};
+        CHECK(sdl::shortcut(event, key));
+        CHECK(size_t(key) == size_t(Shortcut::slot1) + i);
+        CHECK(commands::key(recorder, digits.substr(i, 1)) && recorder.last == key);
+        event.key.repeat = true;
+        CHECK(!sdl::shortcut(event, key));
+        event.key.repeat = false;
+        event.type = SDL_EVENT_KEY_UP;
+        CHECK(!sdl::shortcut(event, key));
+    }
+    for (const auto bad : {"", "/", ":", "10", "00"}) {
+        CHECK(!commands::key(recorder, bad));
+    }
+    recorder.bound = false;
+    CHECK(!commands::key(recorder, "6") && recorder.last == Shortcut::slot6);
+}
+
 void controller() {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     CHECK(SDL_Init(SDL_INIT_GAMEPAD));
@@ -238,6 +271,7 @@ void pixels() {
 int main() {
     inbox();
     input();
+    number_row();
     pixels();
     controller();
     std::puts("SDL input, virtual controller, lifecycle, overflow and software raster checks passed");

@@ -43,21 +43,25 @@ selection and combat state stay put. Restore the original text to change it back
 ./rift lab
 ```
 
-![Rift running the Orbit particle field, Vault inventory and Loom wave mesh](docs/evidence/lab.webp)
+![Rift Performance Lab cycling through six interactive scenes with live FPS and CPU timing](docs/evidence/lab.webp)
+
+Watch **FPS** in the lower left while you change the workload. The adjacent
+chart tracks the last 120 CPU frame builds. Press **4** to pause and **5** to
+step 16 ms at a time.
 
 | Experiment | Try it |
 | --- | --- |
 | **1 · Orbit** | Switch from 256 to 4,096 sprites. Watch particles disappear behind the eclipse as their depth changes. |
 | **2 · Vault** | Jump to the last of a million slots, pick an item and resize the window. Only visible rows become controls. |
 | **3 · Loom** | Split the same 8,192-quad wave into 1, 64 or 512 clip groups. Watch the batch count change while the image stays the same. |
+| **6 · Pond** | Feed a school of up to 96 koi. Watch their spines bend as they turn toward the food. |
+| **7 · City** | Follow two trains around 196 isometric towers. Switch from midnight to sunrise. |
+| **8 · Flare** | Launch up to 3,072 sparks over the lake. Switch to Finale for double rings and rippling reflections. |
 
-Press **4** to pause and **5** to step 16 ms. The live chart tracks CPU build
-time over the last 120 samples.
-
-On an Apple M5 Pro at 1280×720, Orbit built a 4,096-sprite frame in
-**0.191 ms at p99** on the CPU. Vault kept **61–71 controls** at every
-catalogue size. The [Release results](docs/performance-lab.md#local-results)
-cover 5,000 CPU samples per preset and a separate offscreen Metal run.
+FPS counts successful SDL presentations over at least half a second. It
+shows a dash during warmup, pause and deterministic replay. The
+[Release results](docs/performance-lab.md#local-results) cover all 18 presets
+with 5,000 CPU samples each and a separate offscreen Metal run.
 
 ```sh
 ./rift bench --lab
@@ -66,7 +70,7 @@ cover 5,000 CPU samples per preset and a separate offscreen Metal run.
 
 Build a [single offline page](docs/performance-lab.md#open-it-offline) with
 `./rift lab --html out/lab.html` and Emscripten. With FFmpeg installed,
-[record an 18-second tour](docs/performance-lab.md#record-a-tour) using
+[record a 36-second tour](docs/performance-lab.md#record-a-tour) using
 `./rift lab --record out/lab.mp4`.
 
 ## Make a game

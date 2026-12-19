@@ -25,6 +25,9 @@ inline void light(Ui& u, Point p, float d, Color c) {
     u.image(centered(p, d, d), glow, c);
 }
 void loom(Ui& ui, const Model& model, Rect field);
+void pond(Ui& ui, const Model& model, Rect field);
+void city(Ui& ui, const Model& model, Rect field);
+void flare(Ui& ui, const Model& model, Rect field);
 Grid table(Rect field, const Model& model);
 void vault(App& app, const Grid& grid);
 } // namespace project::paint

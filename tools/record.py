@@ -71,7 +71,7 @@ def lab_tour(path: Path):
             raise ValueError("the encoder produced an empty recording")
         # Publish only after both processes exit successfully. Never replace an existing tour.
         dest.hardlink_to(video)
-    return {"schema": 1, "path": str(dest), "size": "1920x1080", "fps": 60, "frames": 1080}
+    return {"schema": 1, "path": str(dest), "size": "1920x1080", "fps": 60, "frames": 2160}
 
 
 def encode_frames(producer, encoder, size, fps, video):

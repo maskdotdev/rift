@@ -6,6 +6,23 @@
 namespace project {
 using namespace rift;
 
+void FrameRate::add(uint64_t now_ns) {
+    if (!started_ || now_ns < last_) {
+        clear();
+        started_ = true;
+        first_ = last_ = now_ns;
+        return;
+    }
+    last_ = now_ns;
+    ++intervals_;
+    const auto elapsed = now_ns - first_;
+    if (elapsed >= 500'000'000) {
+        rate_ = double(intervals_) * 1e9 / double(elapsed);
+        first_ = now_ns;
+        intervals_ = 0;
+    }
+}
+
 void History::add(uint64_t ns) {
     if (count_ == capacity) {
         const auto old = std::lower_bound(sorted_.begin(), sorted_.end(), samples_[next_]);
@@ -23,6 +40,16 @@ void History::add(uint64_t ns) {
 }
 
 namespace {
+void step(Model& m, uint32_t ms) {
+    m.time_ms = (m.time_ms + ms % cycle_ms) % cycle_ms;
+    m.selected = 0;
+    if (m.alternate()) {
+        m.blend_ms += std::min(ms, transition_ms - m.blend_ms);
+    } else {
+        m.blend_ms -= std::min(ms, m.blend_ms);
+    }
+}
+
 bool number(std::string_view value, uint32_t& n) {
     if (value.empty()) {
         return false;
@@ -51,8 +78,7 @@ void App::advance(uint32_t ms) {
         }
     }
     if (!model.paused) {
-        model.time_ms = (model.time_ms + ms % cycle_ms) % cycle_ms;
-        model.selected = 0;
+        step(model, ms);
     }
 }
 
@@ -60,21 +86,22 @@ void App::intent(Name name) {
     const auto id = name.view();
     if (id == "motion.pause") {
         model.paused = !model.paused;
+        rate.clear();
         if (!model.paused) {
             model.selected = 0;
         }
         return;
     }
     if (id == "motion.step" && model.paused) {
-        model.time_ms = (model.time_ms + 16) % cycle_ms;
-        model.selected = 0;
+        step(model, 16);
         return;
     }
     for (uint32_t i = 0; i < std::size(experiments); ++i) {
         if (id == experiments[i].id && i != uint32_t(model.mode)) {
             model.mode = Mode(i);
             model.time_ms = model.selected = model.anchor = 0;
-            history.clear();
+            model.blend_ms = model.alternate() ? transition_ms : 0;
+            reset_timing();
             return;
         }
     }
@@ -82,8 +109,21 @@ void App::intent(Name name) {
         if (id == presets[i] && i != model.level()) {
             model.loads[size_t(model.mode)] = i;
             model.selected = 0;
-            history.clear();
+            reset_timing();
             return;
+        }
+    }
+    const auto& styles = model.experiment().styles;
+    if (styles[0].id) {
+        for (size_t i = 0; i < styles.size(); ++i) {
+            if (id == styles[i].id && model.alternate() != bool(i)) {
+                model.styles[size_t(model.mode) - size_t(Mode::pond)] = bool(i);
+                if (model.paused) {
+                    model.blend_ms = i ? transition_ms : 0;
+                }
+                reset_timing();
+                return;
+            }
         }
     }
     if (model.mode != Mode::vault) {
@@ -142,20 +182,20 @@ bool App::intercept(Event event) {
 
 bool App::shortcut(Shortcut key) {
     std::string_view id;
-    switch (key) {
-    case Shortcut::slot1:
-    case Shortcut::slot2:
-    case Shortcut::slot3:
-        id = experiments[unsigned(key) - unsigned(Shortcut::slot1)].id;
-        break;
-    case Shortcut::slot4:
+    if (key == Shortcut::slot4) {
         id = "motion.pause";
-        break;
-    case Shortcut::slot5:
+    } else if (key == Shortcut::slot5) {
         id = "motion.step";
-        break;
-    default:
-        return false;
+    } else {
+        for (const auto& experiment : experiments) {
+            if (key == experiment.key) {
+                id = experiment.id;
+                break;
+            }
+        }
+        if (id.empty()) {
+            return false;
+        }
     }
     const auto view = ui.view();
     const auto* control = view.find(id);
@@ -179,24 +219,43 @@ void App::save(reload::Writer& out) const {
     out.write(model.paused);
     out.write(model.anchor);
     out.write(model.selected);
+    for (bool style : model.styles) {
+        out.write(style);
+    }
+    out.write(model.blend_ms);
 }
 
 bool App::restore(reload::Reader& in) {
+    return read_model(in, false);
+}
+
+bool App::migrate(uint32_t schema, reload::Reader& in) {
+    return schema == 2 && read_model(in, true);
+}
+
+bool App::read_model(reload::Reader& in, bool legacy) {
     Model next;
-    next.mode = Mode(in.read(2));
-    for (auto& load : next.loads) {
-        load = in.read(2);
+    const auto count = legacy ? size_t(Mode::pond) : std::size(experiments);
+    next.mode = Mode(in.read(uint32_t(count - 1)));
+    for (size_t i = 0; i < count; ++i) {
+        next.loads[i] = in.read(2);
     }
     next.time_ms = in.read(cycle_ms - 1);
     next.paused = in.read(1) != 0;
     next.anchor = in.read(scroll_units);
     next.selected = in.read(next.workload());
+    if (!legacy) {
+        for (auto& style : next.styles) {
+            style = in.read(1) != 0;
+        }
+        next.blend_ms = in.read(transition_ms);
+    }
     if (!in.done() || (next.mode != Mode::vault && (next.anchor || next.selected)) ||
-        (next.selected && !next.paused)) {
+        (next.selected && !next.paused) || (next.mode < Mode::pond && next.blend_ms)) {
         return false;
     }
     model = next;
-    history.clear();
+    reset_timing();
     return true;
 }
 } // namespace project

@@ -234,13 +234,13 @@ int main(int argc, char** argv) {
             header,
             "inline constexpr rift::Image white{1, {1020.f/1024,252.f/256,1.f/1024,1.f/256}};\n");
     } else if (lab) {
-        // The titles use just three words. Spend the actor area on large,
+        // The titles use a small alphabet. Spend the actor area on large,
         // sharp lettering while keeping a single page for the whole lab.
         shelf.height_px = 176;
         bake_font(lib, atlas.get(), shelf, header, "../ruins/fonts/SourceSans3.ttf", "body", 34, 610);
         Shelf titles{2, 1024, 256};
         bake_font(lib, atlas.get(), titles, header, "../ruins/fonts/Alegreya.ttf", "title", 158, 650,
-                  "Orbit Vault Loom");
+                  "Orbit Vault Loom Pond City Flare");
     } else {
         bake_font(lib, atlas.get(), shelf, header, "fonts/SourceSans3.ttf", "body", 34, 610);
         bake_font(lib, atlas.get(), shelf, header, "fonts/Alegreya.ttf", "title", 48, 650);

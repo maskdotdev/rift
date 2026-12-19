@@ -1,0 +1,22 @@
+size 844x390
+key 8
+expect selected scene.flare
+expect selected flare.wave
+expect workload 1024
+tap load.high
+expect workload 3072
+tap flare.finale
+wait 965
+tap motion.pause
+expect time 965
+expect selected flare.finale
+size 390x844
+tap load.low
+expect workload 256
+tap flare.wave
+expect selected flare.wave
+key 1
+expect absent flare.wave
+expect selected scene.orbit
+key 8
+expect selected load.low

@@ -18,7 +18,8 @@ def lab_session(folder, project, manual, request, wait):
         request("size", "390x844")
         request("wait", "1337")
         state = request("capture", str(folder / "live.png"))
-        assert state["samples"] == 0 and state["build_p95_ns"] is None, state
+        assert state["samples"] == 0 and state["build_p95_ns"] is None
+        assert state["fps"] is None
         subprocess.run(
             [*RIFT, "capture", folder / "replay.png", "--project", project, "--trace", "-"],
             input=b"size 390x844\nwait 1337\n",
@@ -28,7 +29,10 @@ def lab_session(folder, project, manual, request, wait):
         )
         assert (folder / "live.png").read_bytes() == (folder / "replay.png").read_bytes()
     else:
-        assert request("inspect")["samples"] > 0
+        deadline = time.monotonic() + 12
+        while (state := request("inspect"))["fps"] is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert state["samples"] > 0 and state["fps"] is not None and state["fps"] > 0, state
 
     request("key", "2")
     request("tap", "vault.last")
@@ -40,6 +44,7 @@ def lab_session(folder, project, manual, request, wait):
     def check_selection():
         state = request("inspect")
         assert state["paused"] and state["selected_slot"] == 1000000
+        assert state["fps"] is None
         assert state["ui"]["navigation"] and state["ui"]["focus"] == "slot.1000000"
         assert any(c["selected"] and c["id"] == "slot.1000000" for c in state["ui"]["controls"])
 
@@ -53,7 +58,26 @@ def lab_session(folder, project, manual, request, wait):
     assert request("inspect")["samples"] == 0
     request("key", "4")
     if manual:
-        assert request("wait", "16")["samples"] == 0
+        state = request("wait", "16")
+        assert state["samples"] == 0 and state["fps"] is None
+        # A fresh module must reconstruct a half-finished transition at the
+        # same pose with no wall clock, even in a different orientation.
+        request("key", "7")
+        request("tap", "load.high")
+        request("tap", "city.dawn")
+        request("wait", "600")
+        request("size", "844x390")
+        before = request("capture", str(folder / "sunrise.png"))
+        assert before["scene"] == "City" and before["time_ms"] == 600
+        assert before["workload"] == 196 and before["fps"] is None
+        code.write_text(original, encoding="utf-8")
+        wait("reloaded")
+        after = request("capture", str(folder / "restored.png"))
+        assert after["time_ms"] == 600 and after["fps"] is None
+        assert (folder / "sunrise.png").read_bytes() == (folder / "restored.png").read_bytes()
+        request("wait", "600")
+        request("capture", str(folder / "daylight.png"))
+        assert (folder / "sunrise.png").read_bytes() != (folder / "daylight.png").read_bytes()
     else:
         assert request("inspect")["samples"] > 0
 

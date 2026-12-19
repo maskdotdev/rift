@@ -141,7 +141,9 @@ additional text infrastructure.
 ## Host hooks
 
 * `intent(Name)` applies a semantic action. Optional `shortcut(Shortcut)`
-  handles menu, back and action slots. Return whether the shortcut acted.
+  handles menu, back and the number row (`slot1` through `slot9`, then `slot0`).
+  Check the game's bindings before indexing a slot. Return false for any
+  unbound or unavailable shortcut.
 * `advance(uint32_t ms)` and `animating() const` are optional. The default
   host caps one elapsed step at 100 ms and avoids repainting idle frames.
   Keep server-authoritative timing separate from presentation animation.
@@ -149,7 +151,13 @@ additional text infrastructure.
   live module call it after a successful `render`. It measures only that call.
   Update presentation telemetry here and keep it out of gameplay and saved
   state. Manual-clock sessions, snapshots and replay skip this hook.
-  See the [lab](performance-lab.md).
+* `record_present(uint64_t timestamp_ns, bool interrupted)` receives a monotonic
+  timestamp after each successful `SDL_RenderPresent` in a real-time session.
+  Several layouts can precede one presentation. Start a new measurement window
+  on `interrupted`, which covers startup, input cancellation and module changes.
+  [Performance Lab](performance-lab.md) also resets its FPS window when the
+  workload, layout or pause state changes. This measures the host's presentation
+  cadence. It cannot establish the physical display's refresh or scanout timing.
 * `expect(key, value) const` can expose additional trace assertions.
   `rift::agent::Snapshot` covers UI metadata. A custom snapshot can combine
   that data with relevant app fields as in [inspect.hpp](../examples/ruins/inspect.hpp).

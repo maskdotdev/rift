@@ -78,10 +78,8 @@ bool shortcut(const SDL_Event& raw, Shortcut& out) {
     } else if ((key && raw.key.key == SDLK_B) ||
                (pad && raw.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
         out = Shortcut::menu;
-    } else if (key && raw.key.key >= SDLK_1 && raw.key.key <= SDLK_5) {
-        out = Shortcut(unsigned(Shortcut::slot1) + raw.key.key - SDLK_1);
     } else {
-        return false;
+        return key && digit_shortcut(raw.key.key, out);
     }
     return true;
 }

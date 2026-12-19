@@ -1,22 +1,9 @@
-#include "paint.hpp"
+#include "scenery.hpp"
 #include <algorithm>
 #include <cmath>
 
 namespace project::paint {
 namespace {
-// Scramble the stable sprite index. Resizing and moving between load presets
-// never re-seed the existing orbits or allocate a particle buffer.
-uint32_t mix(uint32_t x) {
-    x ^= x >> 16;
-    x *= 0x7feb352du;
-    x ^= x >> 15;
-    x *= 0x846ca68bu;
-    return x ^ (x >> 16);
-}
-float part(uint32_t n, unsigned offset) {
-    return float((n >> offset) & 255) / 255.f;
-}
-
 struct Disc {
     Point center;
     float radius;
@@ -33,10 +20,10 @@ void sky(Ui& ui, Disc d, float time) {
     light(ui, d.project(-.47f, .03f), r * 1.25f, rgb(0x12647a, 88));
     light(ui, d.project(.35f, .08f), r * 1.05f, rgb(0x9a423f, 74));
     for (uint32_t i = 0; i < 260; ++i) {
-        const auto seed = mix(i + 327u);
-        const Point at{d.center.x + (part(seed, 0) - .5f) * r * 2.28f,
-                       d.center.y + (part(seed, 8) - .5f) * r * 1.40f};
-        const float flare = part(seed, 16);
+        const auto seed = scatter(i + 327u);
+        const Point at{d.center.x + (unit(seed, 0) - .5f) * r * 2.28f,
+                       d.center.y + (unit(seed, 8) - .5f) * r * 1.40f};
+        const float flare = unit(seed, 16);
         const auto c = rgb(0xcbdcea, uint8_t(30 + flare * 130));
         dot(ui, at, 1 + flare * 1.6f, c);
         if (flare > .957f) {
@@ -73,15 +60,15 @@ void sky(Ui& ui, Disc d, float time) {
 // sizeof(App). A preset uses a prefix, so existing particles stay in place.
 Orbit::Orbit() {
     for (uint32_t i = 1; i <= cloud_.size(); ++i) {
-        const auto seed = mix(i);
-        const auto jitter = mix(i + 9199);
-        const float band = part(seed, 8);
-        const float spread = part(seed, 16);
+        const auto seed = scatter(i);
+        const auto jitter = scatter(i + 9199);
+        const float band = unit(seed, 8);
+        const float spread = unit(seed, 16);
         const float radius = .32f + .634f * band + .06f * (spread - .5f);
-        const float angle = float(mix(i + 11377) & 65535u) * (tau / 65536);
+        const float angle = float(scatter(i + 11377) & 65535u) * (tau / 65536);
         const float wave = 3 * angle + band * 15;
         const float thickness = (.45f + spread) * (.055f + band * .092f);
-        const float size = part(jitter, 0);
+        const float size = unit(jitter, 0);
         const auto hue = band < .25f   ? 0xff9b54u
                          : band < .43f ? 0xffcf79u
                          : band < .67f ? 0x7dfae8u
@@ -91,11 +78,11 @@ Orbit::Orbit() {
                          radius * std::sin(angle),
                          .047f * std::sin(wave),
                          .047f * std::cos(wave),
-                         (part(jitter, 8) - .5f) * thickness,
+                         (unit(jitter, 8) - .5f) * thickness,
                          1.65f + size * size * 3.85f,
                          hue,
                          uint8_t(((seed >> 24) % 4u) + uint32_t((1 - band) * 16)),
-                         uint8_t(108 + 132 * part(jitter, 16)),
+                         uint8_t(108 + 132 * unit(jitter, 16)),
                          size > .925f};
     }
 }

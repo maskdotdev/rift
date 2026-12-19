@@ -1,0 +1,19 @@
+key 7
+expect selected scene.city
+expect selected city.night
+expect workload 100
+tap load.low
+expect workload 36
+tap city.dawn
+expect selected city.dawn
+wait 1520
+size 390x844
+expect selected city.dawn
+tap load.high
+expect workload 196
+key 4
+key 5
+expect time 1536
+tap city.night
+expect selected city.night
+expect absent pond.swim

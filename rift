@@ -93,9 +93,7 @@ def args():
     soak.add_argument("--seed", type=int, default=180013)
     soak.add_argument("--steps", type=int, default=10000)
     bench = commands.add_parser("bench", help="emit JSON latency samples and allocation counts")
-    bench.add_argument(
-        "--lab", action="store_true", help="measure all nine performance lab presets"
-    )
+    bench.add_argument("--lab", action="store_true", help="measure all performance lab presets")
     bench.add_argument("--samples", type=int, help="CPU default 5000, lab renderer default 500")
     bench.add_argument("--budget-us", type=int, default=0, help="fail if any CPU p99 exceeds this")
     bench.add_argument("--renderer", action="store_true", help="offscreen GPU timings, 500 samples")

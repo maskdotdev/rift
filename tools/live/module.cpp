@@ -21,6 +21,7 @@ const live::Api table{
     []() -> std::span<const TexturePage> { return project::pages; },
     [](int w, int h, Insets edges, float scale) { return project::viewport(w, h, edges, scale); },
     [](void* p, Viewport v, bool measure) { return host::render(game(p).app, v, measure); },
+    [](void* p, bool interrupted) { host::presented(game(p).app, interrupted); },
     [](void* p, Event event) { return game(p).input(event); },
     [](void* p, Shortcut k) { return game(p).shortcut(k); },
     [](void* p) { return game(p).animating(); },

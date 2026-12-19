@@ -43,6 +43,7 @@ struct Runtime final {
     int w = 0, h = 0;
     uint64_t last_ms = 0;
     bool dirty = true, paused = false, reset_pending = false;
+    bool interrupted = true;
     const char* snapshot = nullptr;
     // Captures and manually stepped previews must start from the same pose
     // as a replay, regardless of startup time or the speed of the host.
@@ -167,6 +168,7 @@ bool Runtime::iterate() {
         paused = events.activity == rift::sdl::Events::Activity::background;
     }
     if (events.cancel) {
+        interrupted = true;
         stick.reset();
         game.ui().cancel();
     }
@@ -192,6 +194,7 @@ bool Runtime::iterate() {
     if (control.poll(game, renderer, painter, textures, display, switched)) {
         dirty = true;
         if (switched) {
+            interrupted = true;
             // Events delivered for the previous layout cannot reach the new one.
             events.count = 0;
             stick.reset();
@@ -271,6 +274,10 @@ bool Runtime::iterate() {
 #endif
     if (!SDL_RenderPresent(renderer)) {
         return false;
+    }
+    if (use_wall_clock()) {
+        game.presented(interrupted);
+        interrupted = false;
     }
 #ifdef __EMSCRIPTEN__
     static bool announced = false;

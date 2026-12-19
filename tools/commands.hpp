@@ -49,10 +49,8 @@ template <class Driver> bool key(Driver& driver, std::string_view name) {
     if (name == "menu" || name == "back") {
         return driver.shortcut(name == "menu" ? Shortcut::menu : Shortcut::back);
     }
-    if (name.size() == 1 && name[0] >= '1' && name[0] <= '5') {
-        return driver.shortcut(Shortcut(int(Shortcut::slot1) + name[0] - '1'));
-    }
-    return false;
+    Shortcut slot{};
+    return name.size() == 1 && digit_shortcut(uint32_t(name[0]), slot) && driver.shortcut(slot);
 }
 
 template <class Driver>

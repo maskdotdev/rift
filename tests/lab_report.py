@@ -23,15 +23,18 @@ def check(budget):
     assert report["samples"] == 500 and report["p99_budget_us"] == budget
     assert report["app_bytes"] >= report["ui_bytes"] + report["scene_bytes"]
     frames = report["frames"]
-    assert len(frames) == 9
+    assert len(frames) == 18
     assert [f["sprites"] for f in frames[:3]] == [256, 1024, 4096]
     assert [f["slots"] for f in frames[3:6]] == [1000, 100000, 1000000]
-    assert [f["clips"] for f in frames[6:]] == [1, 64, 512]
-    assert [f["batches"] for f in frames[6:]] == [4, 67, 515]
+    assert [f["clips"] for f in frames[6:9]] == [1, 64, 512]
+    assert [f["batches"] for f in frames[6:9]] == [4, 67, 515]
+    assert [f["koi"] for f in frames[9:12]] == [8, 32, 96]
+    assert [f["towers"] for f in frames[12:15]] == [36, 100, 196]
+    assert [f["sparks"] for f in frames[15:]] == [256, 1024, 3072]
     assert len({tuple(f["controls"]) for f in frames[3:6]}) == 1
     for frame in frames:
         assert frame["new_calls"] == 0
-        assert 0 < frame["quads"][0] <= frame["quads"][1]
+        assert 0 < frame["quads"][0] <= frame["quads"][1] <= 12288
         times = frame["build"]
         assert 0 <= times["p50_us"] <= times["p95_us"] <= times["p99_us"] <= times["max_us"]
     passed = not budget or max(f["build"]["p99_us"] for f in frames) <= budget

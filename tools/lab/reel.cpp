@@ -11,16 +11,19 @@
 
 namespace {
 using namespace rift;
-constexpr int width = 1920, height = 1080, rate = 60, frames = 18 * rate;
+constexpr int width = 1920, height = 1080, rate = 60, frames = 36 * rate;
 constexpr size_t frame_bytes = size_t(width) * height * 4;
 struct Cue {
     int at;
     const char* target;
 };
-constexpr Cue cues[]{{150, "load.low"},     {210, "load.medium"},  {270, "load.high"},
-                     {360, "scene.vault"},  {492, "vault.middle"}, {564, "vault.last"},
-                     {602, "slot.1000000"}, {690, "motion.pause"}, {690, "scene.loom"},
-                     {807, "load.medium"},  {884, "load.high"},    {996, "load.low"}};
+constexpr Cue cues[]{
+    {150, "load.low"},     {210, "load.medium"},  {270, "load.high"},    {360, "scene.vault"},
+    {492, "vault.middle"}, {564, "vault.last"},   {602, "slot.1000000"}, {690, "motion.pause"},
+    {690, "scene.loom"},   {807, "load.medium"},  {884, "load.high"},    {996, "load.low"},
+    {1080, "scene.pond"},  {1170, "load.high"},   {1240, "pond.feed"},   {1350, "load.low"},
+    {1440, "scene.city"},  {1530, "load.high"},   {1620, "city.dawn"},   {1800, "scene.flare"},
+    {1890, "load.high"},   {1970, "flare.finale"}};
 
 struct Reel {
     project::App app;

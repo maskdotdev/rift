@@ -9,7 +9,29 @@ struct TexturePage {
     int width, height;
 };
 
-enum class Shortcut : uint8_t { back, menu, slot1, slot2, slot3, slot4, slot5 };
+// Keep the keyboard's left-to-right order. Applications choose which slots to handle.
+enum class Shortcut : uint8_t {
+    back,
+    menu,
+    slot1,
+    slot2,
+    slot3,
+    slot4,
+    slot5,
+    slot6,
+    slot7,
+    slot8,
+    slot9,
+    slot0
+};
+
+[[nodiscard]] constexpr bool digit_shortcut(uint32_t code, Shortcut& out) {
+    if (code < '0' || code > '9') {
+        return false;
+    }
+    out = code == '0' ? Shortcut::slot0 : Shortcut(uint32_t(Shortcut::slot1) + code - '1');
+    return true;
+}
 
 // The user's paint function writes geometry and controls only. It can run twice
 // on a transition if focus or hover moves after publishing the first layout.

@@ -24,4 +24,15 @@ template <typename Clock = std::chrono::steady_clock, typename App>
         return app.render(port);
     }
 }
+
+// A single present can follow several builds. Only the host can identify the
+// successful one. Uninstrumented applications do not need another clock read.
+template <typename Clock = std::chrono::steady_clock, typename App>
+void presented(App& app, bool interrupted) {
+    if constexpr (requires { app.record_present(uint64_t{}, interrupted); }) {
+        const auto now =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch());
+        app.record_present(uint64_t(now.count()), interrupted);
+    }
+}
 } // namespace rift::host

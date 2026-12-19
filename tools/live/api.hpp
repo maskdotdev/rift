@@ -5,7 +5,7 @@
 #include <rift/reload.hpp>
 
 namespace rift::live {
-inline constexpr uint32_t protocol = 3;
+inline constexpr uint32_t protocol = 4;
 struct Api {
     uint32_t version;
     size_t size, ui_bytes, state_bytes;
@@ -15,6 +15,7 @@ struct Api {
     std::span<const TexturePage> (*pages)();
     Viewport (*viewport)(int, int, Insets, float);
     Error (*render)(void*, Viewport, bool measure);
+    void (*presented)(void*, bool interrupted);
     bool (*input)(void*, Event);
     bool (*shortcut)(void*, Shortcut);
     bool (*animating)(void*);

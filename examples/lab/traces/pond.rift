@@ -1,0 +1,22 @@
+size 390x844
+tap scene.pond
+expect selected scene.pond
+expect selected pond.swim
+expect workload 32
+tap load.high
+expect workload 96
+tap pond.feed
+expect selected pond.feed
+wait 1730
+tap motion.pause
+tap motion.step
+expect time 1746
+size 844x390
+expect selected pond.feed
+tap scene.vault
+expect absent pond.feed
+key 6
+expect selected pond.feed
+expect workload 96
+tap pond.swim
+expect selected pond.swim

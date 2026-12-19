@@ -66,12 +66,16 @@ python3 -m venv .work/browser
 
 ## Interactive workloads
 
-The [Performance Lab](performance-lab.md) compares nine presets for depth sorting,
-virtual grids and clip batching. It includes headless and offscreen measurements,
-pixel comparisons and a repeatable browser exercise.
+The [Performance Lab](performance-lab.md) compares 18 presets for depth sorting,
+virtual grids, clip batching, joint motion, isometric lighting and particle
+trails. Check live FPS separately from headless and offscreen measurements.
+The pixel tests cover fixed poses, animation and alternate styles.
 
 ```sh
 ./rift check --project examples/lab --sanitize
+python3 tests/hot_reload.py --lab
+python3 tests/hot_reload.py --lab --headless
+python3 tests/lab_report.py
 ./rift bench --lab
 ./rift bench --lab --renderer
 ```

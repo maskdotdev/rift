@@ -14,6 +14,7 @@ struct Game {
         return project::viewport(width, height, insets, density);
     }
     Error render(Viewport v, bool measure = false) { return host::render(client.app, v, measure); }
+    void presented(bool interrupted) { host::presented(client.app, interrupted); }
     bool input(Event e) { return client.input(e); }
     bool shortcut(Shortcut key) { return client.shortcut(key); }
     bool animating() const { return client.animating(); }

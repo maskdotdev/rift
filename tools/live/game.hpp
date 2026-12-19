@@ -18,6 +18,7 @@ class Module final {
         return api_->viewport(w, h, edges, density);
     }
     Error render(Viewport v, bool measure = false) { return api_->render(data_, v, measure); }
+    void presented(bool interrupted) { api_->presented(data_, interrupted); }
     bool input(Event e) { return api_->input(data_, e); }
     bool shortcut(Shortcut k) { return api_->shortcut(data_, k); }
     bool animating() const { return api_->animating(data_); }
