@@ -4,6 +4,10 @@ Build 2D and 2.5D game interfaces in C++20. Run one project on a desktop,
 in a browser and in mobile previews. Change the game while playing it. Inspect
 controls, replay input and capture frames from the command line.
 
+[Quick start](#start-here) · [Performance Lab](#performance-lab) ·
+[Project guide](docs/project.md) · [Agent commands](docs/agents.md) ·
+[Build targets](docs/targets.md)
+
 ![The Amber Gate rendered by Rift on Metal](docs/evidence/encounter.jpg)
 
 **The Amber Gate** is a playable example. Defeat the Warden, open the chest
@@ -32,6 +36,38 @@ before using Ember to block a counterattack.
 Open the pack, edit `Oathkeeper` in [app.hpp](examples/ruins/app.hpp) and save.
 The item name should change immediately after compilation. Your equipment,
 selection and combat state stay put. Restore the original text to change it back.
+
+## Performance Lab
+
+```sh
+./rift lab
+```
+
+![Rift running the Orbit particle field, Vault inventory and Loom wave mesh](docs/evidence/lab.webp)
+
+| Experiment | Try it |
+| --- | --- |
+| **1 · Orbit** | Switch from 256 to 4,096 sprites. Watch particles disappear behind the eclipse as their depth changes. |
+| **2 · Vault** | Jump to the last of a million slots, pick an item and resize the window. Only visible rows become controls. |
+| **3 · Loom** | Split the same 8,192-quad wave into 1, 64 or 512 clip groups. Watch the batch count change while the image stays the same. |
+
+Press **4** to pause and **5** to step 16 ms. The live chart tracks CPU build
+time over the last 120 samples.
+
+On an Apple M5 Pro at 1280×720, Orbit built a 4,096-sprite frame in
+**0.191 ms at p99** on the CPU. Vault kept **61–71 controls** at every
+catalogue size. The [Release results](docs/performance-lab.md#local-results)
+cover 5,000 CPU samples per preset and a separate offscreen Metal run.
+
+```sh
+./rift bench --lab
+./rift bench --lab --renderer
+```
+
+Build a [single offline page](docs/performance-lab.md#open-it-offline) with
+`./rift lab --html out/lab.html` and Emscripten. With FFmpeg installed,
+[record an 18-second tour](docs/performance-lab.md#record-a-tour) using
+`./rift lab --record out/lab.mp4`.
 
 ## Make a game
 
@@ -119,6 +155,7 @@ require licensed private hosts through `--host`. Try a working host with
 | [tools/live](tools/live) | Opt-in local module loading, state and browser handoff |
 | [examples/starter](examples/starter) | A standalone project template with a trace and prebuilt font |
 | [examples/ruins](examples/ruins) | Combat, inventory, touch layouts, original art and replay scenarios |
+| [examples/lab](examples/lab) | Interactive performance experiments with deterministic replays and live timing |
 | [tests](tests) | Invariants, separate SDK consumers, real reloads, simulation and benchmarks |
 
 The core takes explicit inputs and produces a read-only view. It does no
@@ -129,3 +166,5 @@ Keep the application model, networking and authoritative game rules outside it.
 The example uses [original generated art](examples/ruins/art/prompts.md),
 [Alegreya and Source Sans 3](examples/ruins/fonts) under their included
 OFL terms, and [SDL3](examples/ruins/assets/SDL3-license.txt).
+
+See [Contributing](CONTRIBUTING.md) for local builds, checks and review evidence.

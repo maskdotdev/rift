@@ -10,8 +10,10 @@ set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-set(CMAKE_LIBRARY_PATH "$ENV{RIFT_LINUX_SYSROOT}/usr/lib/x86_64-linux-gnu")
-set(CMAKE_INCLUDE_PATH "$ENV{RIFT_LINUX_SYSROOT}/usr/include")
+# CMake prefixes target paths with CMAKE_FIND_ROOT_PATH. Supplying the
+# resolved host paths here doubles the root in a symlinked checkout.
+set(CMAKE_LIBRARY_PATH "/usr/lib/x86_64-linux-gnu")
+set(CMAKE_INCLUDE_PATH "/usr/include")
 set(PKG_CONFIG_EXECUTABLE "/usr/bin/false")
 set(CMAKE_EXE_LINKER_FLAGS_RELEASE_INIT "-Wl,--strip-all")
 foreach(feature IN ITEMS WAYLAND PIPEWIRE ALSA PULSEAUDIO JACK LIBUDEV HIDAPI_LIBUSB)

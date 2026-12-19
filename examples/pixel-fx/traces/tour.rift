@@ -1,0 +1,50 @@
+tap spell.fire
+key cancel
+wait 2050
+expect phase decay
+tap spell.storm
+key cancel
+wait 1650
+expect phase decay
+tap spell.gate
+key cancel
+wait 2350
+expect phase decay
+tap palette.next
+tap seed.next
+tap spell.fire
+tap view.toggle
+key cancel
+expect cinema 1
+expect palette 1
+wait 1950
+tap view.toggle
+tap palette.next
+tap seed.next
+tap spell.storm
+tap view.toggle
+key cancel
+expect palette 2
+wait 1650
+tap view.toggle
+tap palette.next
+tap seed.next
+tap spell.gate
+key cancel
+expect cinema 0
+expect palette 0
+expect seed 44
+wait 650
+tap load.next
+key cancel
+wait 450
+expect load 2048
+tap load.next
+key cancel
+wait 830
+expect dropped 12288
+tap load.next
+key cancel
+wait 420
+expect time 2350
+expect dropped 0

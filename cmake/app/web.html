@@ -7,7 +7,8 @@
 <style>
   :root { color-scheme: dark; background:#09191f; color:#f6ca78; font: 1.25rem Georgia,serif }
   body { margin:0; overflow:hidden }
-  #canvas { display:block; width:100vw; height:100dvh; outline:0; touch-action:none }
+  /* SDL temporarily sets inline 1px dimensions when recreating a high-DPI window. */
+  #canvas { display:block; width:100vw !important; height:100dvh !important; outline:0; touch-action:none }
   #status { position:fixed; inset:0; display:grid; place-content:center; letter-spacing:.08em;
             background:#09191f; text-align:center; pointer-events:none }
   #status[hidden] { display:none }

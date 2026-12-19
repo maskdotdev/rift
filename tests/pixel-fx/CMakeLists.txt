@@ -1,0 +1,52 @@
+cmake_minimum_required(VERSION 3.22)
+project(SpellwellChecks LANGUAGES C CXX)
+enable_testing()
+get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+set(RIFT_PROJECT_DIR "${root}/examples/pixel-fx" CACHE PATH "Game under test")
+option(RIFT_SDL "Build native renderer checks and art baker" ON)
+option(RIFT_STRICT "Treat warnings as errors" ON)
+set(RIFT_TESTS OFF)
+set(RIFT_EXAMPLES OFF)
+add_subdirectory("${root}" engine EXCLUDE_FROM_ALL)
+
+# Isolated consumer. The sampler target deliberately links neither the
+# project nor Rift. A game can run the same effect code with its own renderer.
+add_executable(fx_sampler sampler.cpp ../allocations.cpp)
+rift_target(fx_sampler)
+target_include_directories(fx_sampler PRIVATE "${root}/include")
+add_test(NAME sampler COMMAND fx_sampler)
+
+add_executable(fx_app app.cpp ../allocations.cpp)
+rift_target(fx_app)
+target_link_libraries(fx_app PRIVATE rift::project rift::agent)
+add_test(NAME app COMMAND fx_app)
+
+function(profile target)
+  rift_target(${target})
+  target_link_libraries(${target} PRIVATE rift::project)
+  target_compile_definitions(${target} PRIVATE FX_CONFIG="$<CONFIG>"
+    FX_HOST="${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}"
+    FX_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+endfunction()
+
+add_executable(fx_soak soak.cpp ../allocations.cpp)
+profile(fx_soak)
+add_test(NAME seed_sweep COMMAND fx_soak 3)
+
+add_executable(fx_cpu bench.cpp ../allocations.cpp)
+profile(fx_cpu)
+add_test(NAME cpu_workloads COMMAND fx_cpu 150)
+if(RIFT_SDL)
+  add_executable(fx_bake ../../tools/pixel-fx/bake.cpp)
+  rift_target(fx_bake)
+  target_link_libraries(fx_bake PRIVATE rift::sdl)
+  add_executable(fx_renderer bench.cpp)
+  profile(fx_renderer)
+  target_link_libraries(fx_renderer PRIVATE rift::sdl)
+  target_compile_definitions(fx_renderer PRIVATE FX_RENDERER FX_ASSETS="${RIFT_PROJECT_DIR}/assets/")
+  add_executable(fx_pixels pixels.cpp)
+  rift_target(fx_pixels)
+  target_link_libraries(fx_pixels PRIVATE rift::project rift::sdl rift::agent)
+  target_compile_definitions(fx_pixels PRIVATE RIFT_SOURCE_ASSETS="${RIFT_PROJECT_DIR}/assets/")
+  add_test(NAME pixels COMMAND fx_pixels)
+endif()

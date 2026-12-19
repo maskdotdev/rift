@@ -1,0 +1,13 @@
+# Keep CLI shebangs, trace fixtures and baked metrics portable.
+rift text eol=lf
+*.py text eol=lf
+*.rift text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.cmake text eol=lf
+CMakeLists.txt text eol=lf
+examples/**/atlas.hpp linguist-generated=true
+*.png binary
+*.jpg binary
+*.webp binary
+*.ttf binary

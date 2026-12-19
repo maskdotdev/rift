@@ -1,0 +1,37 @@
+expect selected spell.fire
+expect actionable altar.cast
+tap altar.cast
+expect time 0
+expect phase gather
+wait 419
+expect phase gather
+wait 1
+expect phase impact
+wait 580
+expect phase decay
+key 2
+expect selected spell.storm
+expect time 0
+wait 480
+expect phase impact
+key 4
+expect selected time.pause
+wait 951
+expect time 480
+key 5
+expect time 496
+tap palette.next
+expect palette 1
+tap seed.next
+expect seed 42
+expect time 496
+key 3
+expect selected spell.gate
+expect time 0
+key 4
+wait 790
+expect phase impact
+wait 1440
+expect phase decay
+wait 170
+expect time 0

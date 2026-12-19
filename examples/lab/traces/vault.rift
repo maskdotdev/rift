@@ -1,0 +1,22 @@
+size 390x844
+tap scene.vault
+expect workload 1000000
+tap vault.last
+expect visible slot.1000000
+expect absent slot.1
+expect selected motion.pause
+tap slot.1000000
+expect selected slot.1000000
+size 844x390
+expect selected slot.1000000
+tap load.low
+expect workload 1000
+expect absent slot.1000000
+tap vault.last
+expect visible slot.1000
+tap vault.first
+expect visible slot.1
+expect absent slot.1000
+tap load.high
+tap vault.last
+tap slot.1000000

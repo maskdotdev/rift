@@ -1,4 +1,4 @@
-"""Stream a deterministic software replay to an optional local FFmpeg encoder."""
+"""Encode a deterministic trace or a live-timed Performance Lab tour with optional FFmpeg."""
 
 import json
 import re
@@ -46,45 +46,69 @@ def movie(trace, path, size, fps):
             "--report",
             result,
         ]
-        encode = [
-            encoder,
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-f",
-            "rawvideo",
-            "-pixel_format",
-            "rgba",
-            "-video_size",
-            size,
-            "-framerate",
-            str(fps),
-            "-i",
-            "pipe:0",
-            "-an",
-            "-c:v",
-            "libx264",
-            "-threads",
-            "4",
-            "-preset",
-            "fast",
-            "-crf",
-            "17",
-            "-pix_fmt",
-            "yuv420p",
-            "-movflags",
-            "+faststart",
-            video,
-        ]
-        with subprocess.Popen(producer, stdout=subprocess.PIPE) as game:
-            try:
-                subprocess.run(encode, stdin=game.stdout, check=True)
-            finally:
-                game.stdout.close()
-            if game.wait() != 0:
-                raise ValueError("the replay failed before the recording completed")
+        encode_frames(producer, encoder, size, fps, video)
         report = json.loads(result.read_text(encoding="utf-8"))
         if not report["frames"] or video.stat().st_size == 0:
             raise ValueError("the encoder produced an empty recording")
         video.replace(dest)
         return {"schema": 1, "path": str(dest), "size": size, "fps": fps, **report}
+
+
+def lab_tour(path: Path):
+    dest = path.expanduser().absolute()
+    if dest.suffix.lower() != ".mp4" or dest.exists() or dest.is_symlink():
+        raise ValueError("choose a new .mp4 path for the lab recording")
+    encoder = shutil.which("ffmpeg")
+    if not encoder:
+        raise build.Unavailable("record requires FFmpeg with libx264 on PATH")
+    root = build.native("native", target="rift_lab_reel")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".record-", dir=dest.parent) as tmp:
+        video = Path(tmp) / "tour.mp4"
+        producer = [build.example(root, "rift_lab_reel")]
+        encode_frames(producer, encoder, "1920x1080", 60, video)
+        if not video.stat().st_size:
+            raise ValueError("the encoder produced an empty recording")
+        # Publish only after both processes exit successfully. Never replace an existing tour.
+        dest.hardlink_to(video)
+    return {"schema": 1, "path": str(dest), "size": "1920x1080", "fps": 60, "frames": 1080}
+
+
+def encode_frames(producer, encoder, size, fps, video):
+    encode = [
+        encoder,
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "rgba",
+        "-video_size",
+        size,
+        "-framerate",
+        str(fps),
+        "-i",
+        "pipe:0",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-threads",
+        "4",
+        "-preset",
+        "fast",
+        "-crf",
+        "17",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        video,
+    ]
+    with subprocess.Popen(producer, stdout=subprocess.PIPE) as game:
+        try:
+            subprocess.run(encode, stdin=game.stdout, check=True)
+        finally:
+            game.stdout.close()
+        if game.wait() != 0:
+            raise ValueError("rendering stopped before the recording completed")

@@ -145,6 +145,11 @@ additional text infrastructure.
 * `advance(uint32_t ms)` and `animating() const` are optional. The default
   host caps one elapsed step at 100 ms and avoids repainting idle frames.
   Keep server-authoritative timing separate from presentation animation.
+* `record_build(uint64_t elapsed_ns)` opts into host timing. The SDL host and
+  live module call it after a successful `render`. It measures only that call.
+  Update presentation telemetry here and keep it out of gameplay and saved
+  state. Manual-clock sessions, snapshots and replay skip this hook.
+  See the [lab](performance-lab.md).
 * `expect(key, value) const` can expose additional trace assertions.
   `rift::agent::Snapshot` covers UI metadata. A custom snapshot can combine
   that data with relevant app fields as in [inspect.hpp](../examples/ruins/inspect.hpp).

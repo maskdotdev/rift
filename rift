@@ -31,6 +31,14 @@ def args():
     font.add_argument("output", type=Path)
     project_command("build", "compile the native runtime and game")
     project_command("play", "launch the native game")
+    lab = commands.add_parser("lab", help="open the interactive performance lab")
+    output = lab.add_mutually_exclusive_group()
+    output.add_argument(
+        "--html", type=Path, metavar="LAB.html", help="build a single offline WebAssembly page"
+    )
+    output.add_argument(
+        "--record", type=Path, metavar="MOVIE.mp4", help="record a 1080p tour with FFmpeg"
+    )
     dev = project_command("dev", "watch C++ and assets, hot-swap the running desktop game")
     dev.add_argument(
         "--hidden", action="store_true", help="use an invisible window for automated checks"
@@ -69,7 +77,10 @@ def args():
     )
     live.add_argument("value", nargs="?")
     live.add_argument("rows", nargs="?", type=int, help="signed row count for wheel")
-    commands.add_parser("bake", help="rebuild the example atlas using SDL3 and FreeType")
+    bake = commands.add_parser("bake", help="rebuild an example atlas using SDL3 and FreeType")
+    bake.add_argument(
+        "--lab", action="store_true", help="bake the performance lab instead of the RPG"
+    )
     check = project_command("check", "run tests and scenario replays")
     check.add_argument("--sanitize", action="store_true", help="ASan and UBSan in Debug")
     check.add_argument("--core", action="store_true", help="no SDL, display, assets or network")
@@ -82,7 +93,10 @@ def args():
     soak.add_argument("--seed", type=int, default=180013)
     soak.add_argument("--steps", type=int, default=10000)
     bench = commands.add_parser("bench", help="emit JSON latency samples and allocation counts")
-    bench.add_argument("--samples", type=int, default=5000)
+    bench.add_argument(
+        "--lab", action="store_true", help="measure all nine performance lab presets"
+    )
+    bench.add_argument("--samples", type=int, help="CPU default 5000, lab renderer default 500")
     bench.add_argument("--budget-us", type=int, default=0, help="fail if any CPU p99 exceeds this")
     bench.add_argument("--renderer", action="store_true", help="offscreen GPU timings, 500 samples")
     record = project_command("record", "render a timed trace to a local MP4 with FFmpeg")
@@ -178,7 +192,10 @@ def main():
         return
     if command == "bake":
         root = build.native("tools", tools=True, target="rift_bake")
-        build.run([build.program(root, "rift_bake")], cwd=build.ROOT / "examples/ruins")
+        argv = [build.program(root, "rift_bake")]
+        if option.lab:
+            argv.append("--lab")
+        build.run(argv, cwd=build.ROOT / ("examples/lab" if option.lab else "examples/ruins"))
         return
     if command == "check":
         if option.live and (option.core or option.project):
@@ -195,6 +212,29 @@ def main():
     if command == "soak":
         root = build.native("cpu", headless=True, target="rift_soak")
         build.run([build.example(root, "rift_soak"), option.seed, option.steps], output=True)
+        return
+    if command == "lab":
+        build.select_project(build.ROOT / "examples/lab")
+        if option.html:
+            from tools.lab import standalone
+
+            print(json.dumps(standalone.write(option.html)))
+            return
+        if option.record:
+            from tools import record
+
+            print(json.dumps(record.lab_tour(option.record)))
+            return
+        command = "play"
+    if command == "bench" and option.samples is None:
+        option.samples = 500 if option.renderer else 5000
+    if command == "bench" and option.lab:
+        build.select_project(build.ROOT / "examples/lab")
+        target = "rift_lab_renderer" if option.renderer else "rift_lab_bench"
+        root = build.native(
+            "native" if option.renderer else "cpu", headless=not option.renderer, target=target
+        )
+        build.run([build.example(root, target), option.samples, option.budget_us], output=True)
         return
     if command == "bench" and not option.renderer:
         root = build.native("cpu", headless=True, target="rift_bench")

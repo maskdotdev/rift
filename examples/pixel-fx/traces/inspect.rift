@@ -1,0 +1,33 @@
+size 390x844
+tap jump.gather
+expect time 0
+expect selected time.pause
+wait 70
+expect time 0
+tap jump.impact
+expect time 420
+tap time.step
+expect time 436
+tap jump.decay
+expect time 900
+tap spell.storm
+tap jump.impact
+expect time 480
+key 5
+expect time 496
+tap view.toggle
+expect cinema 1
+expect actionable view.toggle
+tap view.toggle
+expect cinema 0
+tap spell.gate
+tap jump.impact
+expect time 580
+tap jump.decay
+expect time 1770
+tap time.pause
+wait 629
+expect time 2399
+tap time.step
+expect time 15
+expect phase gather

@@ -3,6 +3,7 @@
 
 import argparse
 import threading
+from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,20 +16,109 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-def smoke(root: Path, evidence: Path):
-    evidence.mkdir(parents=True, exist_ok=True)
+def check_lab(page, expect, capture, tap, center):
+    expect("s.scene === 'Orbit' && s.workload === 4096 && s.samples >= 10")
+    capture("lab-orbit")
+    page.keyboard.press("3")
+    expect("s.scene === 'Loom' && s.ui.batches === 4")
+    tap("load.high")
+    expect("s.workload === 512 && s.ui.batches === 515")
+    tap("motion.pause")
+    expect("s.paused")
+    frozen = page.evaluate("window.rift.inspect().time_ms")
+    tap("motion.step")
+    expect(f"s.paused && s.time_ms === {(frozen + 16) % 120000}")
+    capture("lab-loom")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect("s.ui.bounds_px[2] === 390")
+    tap("scene.vault")
+    expect("s.scene === 'Vault' && s.workload === 1000000")
+    tap("vault.first")
+    expect("s.paused && s.first_slot === 1")
+    page.mouse.move(*center("slot.14"))
+    page.mouse.down()
+    page.mouse.move(*center("slot.6"), steps=4)
+    page.mouse.up()
+    expect("s.first_slot > 1 && s.selected_slot === 0 && !s.ui.capture")
+    page.mouse.wheel(0, -1200)
+    expect("s.first_slot === 1")
+    tap("slot.1")
+    expect("s.ui.focus === 'slot.1' && s.selected_slot === 1")
+    for slot in range(5, 34, 4):
+        page.keyboard.press("ArrowDown")
+        expect(f"s.ui.focus === 'slot.{slot}'")
+    page.keyboard.press("Enter")
+    expect("s.selected_slot === 33 && s.first_slot > 1")
+    tap("vault.last")
+    expect("s.ui.controls.some(c => c.id === 'slot.1000000' && c.actionable)")
+    tap("slot.1000000")
+    expect("s.selected_slot === 1000000 && s.paused")
+    capture("lab-vault-phone")
+    page.set_viewport_size({"width": 844, "height": 390})
+    expect(
+        "s.ui.bounds_px[2] === 844 && s.ui.controls.some(c => c.id === 'slot.1000000' && c.selected)"
+    )
+    capture("lab-vault-wide")
+    tap("motion.pause")
+    expect("!s.paused && s.samples > 2 && s.selected_slot === 0")
+
+
+@contextmanager
+def source(root: Path):
+    if root.is_file():
+        yield root.resolve().as_uri(), True
+        return
     handler = partial(Quiet, directory=root)
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as runtime:
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        try:
+            yield "http://127.0.0.1:" + str(server.server_port), False
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def check_hidpi(browser, url, offline):
+    # A 1280x720 viewport hides SDL falling back to its default window size.
+    page = browser.new_page(
+        viewport={"width": 800, "height": 450}, device_scale_factor=2, offline=offline
+    )
+    try:
+        page.set_default_timeout(12000)
+        page.goto(url, wait_until="load")
+        page.wait_for_selector("#status", state="hidden")
+        fits_window = """() => {
+            const canvas = document.querySelector('canvas');
+            const bounds = window.rift.inspect()?.ui.bounds_px;
+            return canvas.clientWidth === innerWidth && canvas.clientHeight === innerHeight
+                && canvas.width === innerWidth * devicePixelRatio
+                && canvas.height === innerHeight * devicePixelRatio
+                && bounds?.[2] === canvas.width && bounds[3] === canvas.height;
+        }"""
+        page.wait_for_function(fits_window)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_function(fits_window)
+    finally:
+        page.close()
+
+
+def smoke(root: Path, evidence: Path, lab: bool = False):
+    evidence.mkdir(parents=True, exist_ok=True)
+    with source(root) as (url, offline), sync_playwright() as runtime:
         browser = runtime.chromium.launch(args=["--enable-unsafe-swiftshader"])
         errors = []
         try:
-            page = browser.new_page(viewport={"width": 1280, "height": 720}, has_touch=True)
+            check_hidpi(browser, url, offline)
+            page = browser.new_page(
+                viewport={"width": 1280, "height": 720}, has_touch=True, offline=offline
+            )
+            if offline:
+                page.on("request", lambda req: errors.append(req.url[:120]) if req.url != url else None)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda msg: print(msg.type, msg.text[:400]))
             page.set_default_timeout(12000)
-            page.goto("http://127.0.0.1:" + str(server.server_port), wait_until="load")
+            page.goto(url, wait_until="load")
             page.wait_for_selector("#status", state="hidden")
             page.wait_for_function("document.querySelector('canvas').width === 1280")
 
@@ -48,7 +138,7 @@ def smoke(root: Path, evidence: Path):
                     "s.ui.error === 'ok' && (" + condition + "); }"
                 )
 
-            def tap(key):
+            def center(key):
                 rect = page.evaluate(
                     """key => window.rift.inspect().ui.controls
                     .find(c => c.id === key && c.enabled)?.rect_px""",
@@ -57,7 +147,17 @@ def smoke(root: Path, evidence: Path):
                 if not rect:
                     raise AssertionError("control missing or disabled: " + key)
                 x, y, w, h = rect
-                page.touchscreen.tap(x + w / 2, y + h / 2)
+                return x + w / 2, y + h / 2
+
+            def tap(key):
+                page.touchscreen.tap(*center(key))
+
+            if lab:
+                check_lab(page, expect, capture, tap, center)
+                if errors:
+                    raise RuntimeError(errors)
+                print("WebAssembly lab controls, step, resize and touch passed")
+                return
 
             expect("s.page === 'field' && s.ui.batches === 2")
             capture("web-field")
@@ -102,13 +202,13 @@ def smoke(root: Path, evidence: Path):
             if errors:
                 print(errors)
             browser.close()
-            server.shutdown()
-            thread.join()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--root", type=Path, default=Path("out/packages/web"))
+    parser.add_argument("--root", type=Path, help="web package directory or offline HTML file")
+    parser.add_argument("--lab", action="store_true", help="test a Performance Lab web export")
     parser.add_argument("--evidence", type=Path, default=Path("out/shots"))
     options = parser.parse_args()
-    smoke(options.root, options.evidence)
+    base = Path("examples/lab" if options.lab else ".")
+    smoke(options.root or base / "out/packages/web", options.evidence, options.lab)

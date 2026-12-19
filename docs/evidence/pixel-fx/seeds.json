@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "seeds": 1000,
+  "step_ms": 16,
+  "spell_frames": 450000,
+  "ember_request": 16384,
+  "ember_limit": 4096,
+  "dropped_per_frame": 12288,
+  "max_combined_marks": 7489,
+  "omissions": 0,
+  "new_calls": 0,
+  "peaks": [
+    {
+      "cue": "spell.fire",
+      "max_marks": 2071,
+      "at_seed": 899,
+      "at_ms": 736,
+      "max_particles": 142
+    },
+    {
+      "cue": "spell.storm",
+      "max_marks": 2035,
+      "at_seed": 336,
+      "at_ms": 704,
+      "max_particles": 106
+    },
+    {
+      "cue": "spell.gate",
+      "max_marks": 2983,
+      "at_seed": 277,
+      "at_ms": 800,
+      "max_particles": 98
+    },
+    {
+      "cue": "pulse",
+      "max_marks": 25,
+      "at_seed": 0,
+      "at_ms": 432,
+      "max_particles": 16
+    },
+    {
+      "cue": "embers",
+      "max_marks": 4539,
+      "at_seed": 779,
+      "at_ms": 0,
+      "max_particles": 4096
+    }
+  ]
+}

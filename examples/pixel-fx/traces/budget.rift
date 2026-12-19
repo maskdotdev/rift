@@ -1,0 +1,35 @@
+size 390x844
+expect actionable spell.storm
+expect actionable spell.gate
+expect actionable load.next
+tap load.next
+expect load 2048
+tap load.next
+expect load 16384
+expect dropped 12288
+tap spell.storm
+wait 540
+expect phase impact
+expect dropped 12288
+size 844x390
+expect actionable seed.next
+expect actionable palette.next
+expect actionable time.pause
+tap load.next
+expect load 64
+expect dropped 0
+size 760x560
+down spell.fire
+move spell.gate
+up spell.gate
+expect selected spell.storm
+down spell.fire
+key cancel
+expect selected spell.storm
+key 4
+tap time.step
+expect time 556
+size 390x720
+expect actionable altar.cast
+tap altar.cast
+expect time 0

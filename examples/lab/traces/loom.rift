@@ -1,0 +1,14 @@
+key right
+expect focus scene.vault
+key right
+key accept
+expect selected scene.loom
+expect workload 1
+wait 1240
+tap load.high
+expect workload 512
+tap load.medium
+expect workload 64
+tap load.low
+expect workload 1
+tap motion.pause

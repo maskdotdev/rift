@@ -1,0 +1,7 @@
+Spellwell
+
+The valley, shrine, keeper, fire bowls, moon, spell icons, pixel lettering and
+radial mask in well.png are original artwork drawn in code by the Spellwell
+baker in tools/pixel-fx. The world spells and HUD sparks are computed at
+runtime in include/rift/fx. No external artwork, fonts or effect sheets are
+required. SDL is distributed under the terms in SDL3-license.txt.

@@ -1,0 +1,71 @@
+name: Check Rift
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Portable core on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B out/core -DCMAKE_BUILD_TYPE=Release -DRIFT_STRICT=ON
+      - run: cmake --build out/core --config Release --parallel 4
+      - run: ctest --test-dir out/core -C Release --output-on-failure
+
+  scenarios:
+    name: Headless games and SDK consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ninja==1.13.0
+      - run: ./rift check --core --sanitize
+      - name: Replay each project without SDL
+        run: |
+          for project in ruins starter lab; do
+            cmake -S . -B "out/$project" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DRIFT_STRICT=ON -DRIFT_EXAMPLES=ON -DRIFT_SDL=OFF \
+              -DRIFT_PROJECT_DIR="$PWD/examples/$project"
+            cmake --build "out/$project" --parallel 4
+            ctest --test-dir "out/$project" --output-on-failure
+          done
+      - name: Check budgets independent of runner speed
+        run: python tests/lab_report.py
+      - run: ./rift soak --seed 104729 --steps 20000
+
+  native:
+    name: SDL, sanitizers and pixel comparisons
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ninja==1.13.0
+      - run: ./rift check --sanitize
+      - run: ./rift check --project examples/lab --sanitize
+      - run: python tests/hot_reload.py --lab --headless

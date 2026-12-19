@@ -1,0 +1,30 @@
+# A contact that starts on an item and becomes a drag must never select it.
+size 1280x720
+tap scene.vault
+tap vault.first
+down slot.41
+move slot.11
+up slot.41
+expect selected motion.pause
+expect absent slot.1
+wheel slot.41 -10
+expect visible slot.1
+tap slot.1
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+expect focus slot.71
+key accept
+expect selected slot.71
+expect absent slot.1
+tap vault.last
+tap slot.1000000
+key up
+expect focus slot.999990
+key down
+key accept
+expect selected slot.1000000

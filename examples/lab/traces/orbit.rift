@@ -1,0 +1,21 @@
+expect selected scene.orbit
+expect selected load.high
+expect workload 4096
+expect disabled motion.step
+wait 1300
+tap motion.pause
+expect selected motion.pause
+expect enabled motion.step
+tap motion.step
+expect time 1316
+wait 45000
+expect time 1316
+tap load.low
+expect workload 256
+tap load.medium
+expect workload 1024
+tap load.high
+expect workload 4096
+tap motion.pause
+wait 100
+expect time 1416

@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "host": "headless",
+  "same_process": true,
+  "trace": [
+    "size 390x844",
+    "tap spell.storm",
+    "wait 636",
+    "tap palette.next",
+    "tap seed.next",
+    "tap load.next",
+    "tap load.next",
+    "key 4",
+    "key 5"
+  ],
+  "held": {
+    "schema": 1,
+    "spell": "spell.storm",
+    "time_ms": 652,
+    "phase": "impact",
+    "seed": 42,
+    "palette": "JADE",
+    "ember_request": 16384,
+    "particles": 4194,
+    "dropped": 12288,
+    "marks": 6204,
+    "omitted": false,
+    "paused": true,
+    "cinema": false
+  },
+  "replay_and_restored_sha256": "5e9af193f30b5b037061baf3c3935ec97e78e4162b68aed9625f349b3b5fb3dd",
+  "edited_and_retained_sha256": "b7cb6ed02439411e3bb0c2bad7fae017e3a35307fbf2d18fa97cdaf1999dd3fd",
+  "focus_preserved": true,
+  "capture_cancelled": true,
+  "events": [
+    {
+      "event": "reloaded",
+      "attempt": 2,
+      "active": 2,
+      "reason": ""
+    },
+    {
+      "event": "rejected",
+      "attempt": 3,
+      "active": 2,
+      "reason": "state"
+    },
+    {
+      "event": "reloaded",
+      "attempt": 4,
+      "active": 4,
+      "reason": ""
+    },
+    {
+      "event": "reloaded",
+      "attempt": 5,
+      "active": 5,
+      "reason": ""
+    }
+  ]
+}

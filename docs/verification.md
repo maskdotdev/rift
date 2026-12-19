@@ -64,6 +64,18 @@ python3 -m venv .work/browser
     --android emulator-5554 --evidence out/shots/all-live
 ```
 
+## Interactive workloads
+
+The [Performance Lab](performance-lab.md) compares nine presets for depth sorting,
+virtual grids and clip batching. It includes headless and offscreen measurements,
+pixel comparisons and a repeatable browser exercise.
+
+```sh
+./rift check --project examples/lab --sanitize
+./rift bench --lab
+./rift bench --lab --renderer
+```
+
 ## Performance baseline
 
 Measured locally on 18 December 2026 with source `213b7cb`, an Apple M5 Pro,

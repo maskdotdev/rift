@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(SpellwellConsumer LANGUAGES CXX)
+find_package(Rift CONFIG REQUIRED)
+enable_testing()
+add_executable(hud hud.cpp)
+target_compile_features(hud PRIVATE cxx_std_20)
+target_link_libraries(hud PRIVATE rift::rift)
+add_test(NAME downstream_hud COMMAND hud)

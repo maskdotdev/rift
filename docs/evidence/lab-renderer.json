@@ -1,0 +1,307 @@
+{
+  "schema": 1,
+  "host": "Darwin arm64",
+  "compiler": "AppleClang 21.0.0.21000401",
+  "configuration": "Release",
+  "width": 1280,
+  "height": 720,
+  "warmup": 120,
+  "samples": 500,
+  "app_bytes": 2065088,
+  "ui_bytes": 1637064,
+  "scene_bytes": 294928,
+  "stage": "offscreen_readback",
+  "renderer": "metal",
+  "frames": [
+    {
+      "scene": "Orbit",
+      "sprites": 256,
+      "quads": [
+        1355,
+        1355
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 3,
+      "build": {
+        "p50_us": 30.375,
+        "p95_us": 35.042,
+        "p99_us": 47.667,
+        "max_us": 52.375
+      },
+      "draws": 3,
+      "submit": {
+        "p50_us": 78.542,
+        "p95_us": 90.125,
+        "p99_us": 96.458,
+        "max_us": 119.75
+      },
+      "total_including_readback": {
+        "p50_us": 319.25,
+        "p95_us": 418.166,
+        "p99_us": 463.208,
+        "max_us": 771.625
+      }
+    },
+    {
+      "scene": "Orbit",
+      "sprites": 1024,
+      "quads": [
+        2180,
+        2180
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 3,
+      "build": {
+        "p50_us": 58.042,
+        "p95_us": 61.625,
+        "p99_us": 68.0,
+        "max_us": 84.167
+      },
+      "draws": 3,
+      "submit": {
+        "p50_us": 107.75,
+        "p95_us": 116.792,
+        "p99_us": 121.916,
+        "max_us": 142.5
+      },
+      "total_including_readback": {
+        "p50_us": 365.792,
+        "p95_us": 409.375,
+        "p99_us": 434.375,
+        "max_us": 674.75
+      }
+    },
+    {
+      "scene": "Orbit",
+      "sprites": 4096,
+      "quads": [
+        5498,
+        5498
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 3,
+      "build": {
+        "p50_us": 156.583,
+        "p95_us": 171.5,
+        "p99_us": 197.25,
+        "max_us": 239.833
+      },
+      "draws": 5,
+      "submit": {
+        "p50_us": 258.834,
+        "p95_us": 284.666,
+        "p99_us": 303.584,
+        "max_us": 329.625
+      },
+      "total_including_readback": {
+        "p50_us": 654.417,
+        "p95_us": 745.833,
+        "p99_us": 845.333,
+        "max_us": 1021.584
+      }
+    },
+    {
+      "scene": "Vault",
+      "slots": 1000,
+      "quads": [
+        670,
+        733
+      ],
+      "controls": [
+        61,
+        71
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 28.375,
+        "p95_us": 30.667,
+        "p99_us": 36.458,
+        "max_us": 39.583
+      },
+      "draws": 4,
+      "submit": {
+        "p50_us": 46.417,
+        "p95_us": 54.0,
+        "p99_us": 59.708,
+        "max_us": 63.709
+      },
+      "total_including_readback": {
+        "p50_us": 267.833,
+        "p95_us": 299.334,
+        "p99_us": 323.584,
+        "max_us": 529.917
+      }
+    },
+    {
+      "scene": "Vault",
+      "slots": 100000,
+      "quads": [
+        678,
+        742
+      ],
+      "controls": [
+        61,
+        71
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 30.958,
+        "p95_us": 32.0,
+        "p99_us": 40.25,
+        "max_us": 41.625
+      },
+      "draws": 4,
+      "submit": {
+        "p50_us": 46.542,
+        "p95_us": 52.416,
+        "p99_us": 57.875,
+        "max_us": 62.042
+      },
+      "total_including_readback": {
+        "p50_us": 270.042,
+        "p95_us": 311.292,
+        "p99_us": 329.375,
+        "max_us": 484.292
+      }
+    },
+    {
+      "scene": "Vault",
+      "slots": 1000000,
+      "quads": [
+        683,
+        745
+      ],
+      "controls": [
+        61,
+        71
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 27.459,
+        "p95_us": 31.792,
+        "p99_us": 39.041,
+        "max_us": 41.583
+      },
+      "draws": 4,
+      "submit": {
+        "p50_us": 48.25,
+        "p95_us": 57.0,
+        "p99_us": 66.875,
+        "max_us": 84.709
+      },
+      "total_including_readback": {
+        "p50_us": 269.417,
+        "p95_us": 311.667,
+        "p99_us": 332.75,
+        "max_us": 593.667
+      }
+    },
+    {
+      "scene": "Loom",
+      "clips": 1,
+      "quads": [
+        8434,
+        8434
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 103.458,
+        "p95_us": 108.5,
+        "p99_us": 114.333,
+        "max_us": 121.292
+      },
+      "draws": 7,
+      "submit": {
+        "p50_us": 381.25,
+        "p95_us": 412.584,
+        "p99_us": 421.208,
+        "max_us": 433.666
+      },
+      "total_including_readback": {
+        "p50_us": 718.375,
+        "p95_us": 794.0,
+        "p99_us": 818.959,
+        "max_us": 1052.625
+      }
+    },
+    {
+      "scene": "Loom",
+      "clips": 64,
+      "quads": [
+        8436,
+        8436
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 67,
+      "build": {
+        "p50_us": 106.125,
+        "p95_us": 111.5,
+        "p99_us": 121.875,
+        "max_us": 130.292
+      },
+      "draws": 67,
+      "submit": {
+        "p50_us": 423.916,
+        "p95_us": 442.291,
+        "p99_us": 451.584,
+        "max_us": 461.834
+      },
+      "total_including_readback": {
+        "p50_us": 839.416,
+        "p95_us": 887.208,
+        "p99_us": 964.583,
+        "max_us": 1147.875
+      }
+    },
+    {
+      "scene": "Loom",
+      "clips": 512,
+      "quads": [
+        8437,
+        8437
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 515,
+      "build": {
+        "p50_us": 109.0,
+        "p95_us": 115.0,
+        "p99_us": 125.75,
+        "max_us": 132.0
+      },
+      "draws": 515,
+      "submit": {
+        "p50_us": 487.791,
+        "p95_us": 506.583,
+        "p99_us": 516.5,
+        "max_us": 545.792
+      },
+      "total_including_readback": {
+        "p50_us": 925.958,
+        "p95_us": 967.5,
+        "p99_us": 1007.375,
+        "max_us": 1041.291
+      }
+    }
+  ],
+  "p99_budget_us": 0,
+  "pass": true
+}

@@ -44,14 +44,16 @@ struct Runtime final {
     uint64_t last_ms = 0;
     bool dirty = true, paused = false, reset_pending = false;
     const char* snapshot = nullptr;
-    bool animating() const {
+    // Captures and manually stepped previews must start from the same pose
+    // as a replay, regardless of startup time or the speed of the host.
+    bool use_wall_clock() const {
 #ifdef RIFT_LIVE
-        if (control.manual_clock) {
-            return false;
-        }
+        return !snapshot && !control.manual_clock;
+#else
+        return !snapshot;
 #endif
-        return game.animating();
     }
+    bool animating() const { return use_wall_clock() && game.animating(); }
     bool load();
     void controllers();
     bool resize();
@@ -223,7 +225,7 @@ bool Runtime::iterate() {
         }
     }
     const auto compose = [&]() {
-        const auto err = game.render(port);
+        const auto err = game.render(port, use_wall_clock());
         return err == Error::ok || SDL_SetError("Rift: frame rejected (%s)", describe(err));
     };
     if (events.cancel || !game.ui().view().revision) {

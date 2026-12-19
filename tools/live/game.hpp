@@ -17,7 +17,7 @@ class Module final {
     Viewport viewport(int w, int h, Insets edges, float density) {
         return api_->viewport(w, h, edges, density);
     }
-    Error render(Viewport v) { return api_->render(data_, v); }
+    Error render(Viewport v, bool measure = false) { return api_->render(data_, v, measure); }
     bool input(Event e) { return api_->input(data_, e); }
     bool shortcut(Shortcut k) { return api_->shortcut(data_, k); }
     bool animating() const { return api_->animating(data_); }

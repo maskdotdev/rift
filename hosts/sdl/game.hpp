@@ -1,4 +1,5 @@
 #pragma once
+#include "../render.hpp"
 #include "project.hpp"
 #include <rift/client.hpp>
 
@@ -12,7 +13,7 @@ struct Game {
     Viewport viewport(int width, int height, Insets insets, float density) {
         return project::viewport(width, height, insets, density);
     }
-    Error render(Viewport v) { return client.app.render(v); }
+    Error render(Viewport v, bool measure = false) { return host::render(client.app, v, measure); }
     bool input(Event e) { return client.input(e); }
     bool shortcut(Shortcut key) { return client.shortcut(key); }
     bool animating() const { return client.animating(); }

@@ -1,0 +1,802 @@
+{
+  "schema": 1,
+  "host": "Darwin arm64",
+  "compiler": "AppleClang 21.0.0.21000401",
+  "configuration": "Release",
+  "width": 1280,
+  "height": 720,
+  "step_ms": 16,
+  "warmup": 150,
+  "samples": 1500,
+  "seed": 41,
+  "app_bytes": 1742448,
+  "ui_bytes": 1637064,
+  "fx_buffer_bytes": 105344,
+  "mark_bytes": 12,
+  "texture_rgba_bytes": 10485760,
+  "harness_bytes_including_app": 8454368,
+  "stage": "offscreen",
+  "renderer": "metal",
+  "sdl_version": 3004020,
+  "presenter_bytes": 311308,
+  "target_rgba_bytes": 3686400,
+  "workloads": [
+    {
+      "spell": "spell.fire",
+      "ember_request": 64,
+      "particles": [
+        64,
+        222
+      ],
+      "dropped": [
+        0,
+        0
+      ],
+      "fx_marks": [
+        71,
+        1871
+      ],
+      "quads": [
+        453,
+        2264
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        1,
+        2
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 58.125,
+        "p95_us": 128.833,
+        "p99_us": 148.125,
+        "max_us": 272.542
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 314.75,
+        "p95_us": 663.75,
+        "p99_us": 829.334,
+        "max_us": 1191.625
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 351.75,
+        "p95_us": 704.542,
+        "p99_us": 929.583,
+        "max_us": 1269.375
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 19.708,
+        "p95_us": 91.958,
+        "p99_us": 106.375,
+        "max_us": 204.042
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 270,
+          "p50_us": 15.042,
+          "p95_us": 18.417,
+          "p99_us": 33.625,
+          "max_us": 36.625
+        },
+        "impact": {
+          "n": 300,
+          "p50_us": 85.708,
+          "p95_us": 102.959,
+          "p99_us": 110.334,
+          "max_us": 197.125
+        },
+        "decay": {
+          "n": 810,
+          "p50_us": 23.292,
+          "p95_us": 80.416,
+          "p99_us": 94.667,
+          "max_us": 204.042
+        },
+        "rest": {
+          "n": 120,
+          "p50_us": 6.625,
+          "p95_us": 9.25,
+          "p99_us": 20.583,
+          "max_us": 30.584
+        }
+      }
+    },
+    {
+      "spell": "spell.fire",
+      "ember_request": 2048,
+      "particles": [
+        2048,
+        2206
+      ],
+      "dropped": [
+        0,
+        0
+      ],
+      "fx_marks": [
+        2241,
+        4045
+      ],
+      "quads": [
+        2652,
+        4466
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        2,
+        3
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 153.792,
+        "p95_us": 223.75,
+        "p99_us": 278.458,
+        "max_us": 428.833
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 401.292,
+        "p95_us": 542.833,
+        "p99_us": 805.834,
+        "max_us": 1322.625
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 472.75,
+        "p95_us": 665.375,
+        "p99_us": 943,
+        "max_us": 1461.083
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 65.542,
+        "p95_us": 138.041,
+        "p99_us": 151.208,
+        "max_us": 242.292
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 270,
+          "p50_us": 60.292,
+          "p95_us": 66.875,
+          "p99_us": 106.25,
+          "max_us": 161.708
+        },
+        "impact": {
+          "n": 300,
+          "p50_us": 131.292,
+          "p95_us": 148.333,
+          "p99_us": 162.791,
+          "max_us": 200.875
+        },
+        "decay": {
+          "n": 810,
+          "p50_us": 68.542,
+          "p95_us": 127.584,
+          "p99_us": 136.375,
+          "max_us": 242.292
+        },
+        "rest": {
+          "n": 120,
+          "p50_us": 51.125,
+          "p95_us": 55.625,
+          "p99_us": 60,
+          "max_us": 63.625
+        }
+      }
+    },
+    {
+      "spell": "spell.fire",
+      "ember_request": 16384,
+      "particles": [
+        4096,
+        4254
+      ],
+      "dropped": [
+        12288,
+        12288
+      ],
+      "fx_marks": [
+        4491,
+        6299
+      ],
+      "quads": [
+        4907,
+        6725
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        3,
+        4
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 259.125,
+        "p95_us": 326.167,
+        "p99_us": 351.084,
+        "max_us": 462.083
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 584.75,
+        "p95_us": 715.041,
+        "p99_us": 836.625,
+        "max_us": 1360.125
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 703.125,
+        "p95_us": 877.875,
+        "p99_us": 985.208,
+        "max_us": 1459.25
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 112.375,
+        "p95_us": 182.291,
+        "p99_us": 192.833,
+        "max_us": 207.833
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 270,
+          "p50_us": 105.75,
+          "p95_us": 113.625,
+          "p99_us": 122.834,
+          "max_us": 132.959
+        },
+        "impact": {
+          "n": 300,
+          "p50_us": 175.875,
+          "p95_us": 190.667,
+          "p99_us": 199.333,
+          "max_us": 206.5
+        },
+        "decay": {
+          "n": 810,
+          "p50_us": 114.542,
+          "p95_us": 171.459,
+          "p99_us": 179.375,
+          "max_us": 207.833
+        },
+        "rest": {
+          "n": 120,
+          "p50_us": 97.25,
+          "p95_us": 103.417,
+          "p99_us": 114.667,
+          "max_us": 115.709
+        }
+      }
+    },
+    {
+      "spell": "spell.storm",
+      "ember_request": 64,
+      "particles": [
+        64,
+        186
+      ],
+      "dropped": [
+        0,
+        0
+      ],
+      "fx_marks": [
+        71,
+        1804
+      ],
+      "quads": [
+        452,
+        2197
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        1,
+        2
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 50.5,
+        "p95_us": 122.792,
+        "p99_us": 150.375,
+        "max_us": 292.125
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 408.833,
+        "p95_us": 781.25,
+        "p99_us": 922.958,
+        "max_us": 1488.458
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 474.125,
+        "p95_us": 870.084,
+        "p99_us": 1025.25,
+        "max_us": 1580.5
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 12.375,
+        "p95_us": 101.125,
+        "p99_us": 126.458,
+        "max_us": 158.916
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 300,
+          "p50_us": 18.959,
+          "p95_us": 34.459,
+          "p99_us": 44.166,
+          "max_us": 50.75
+        },
+        "impact": {
+          "n": 300,
+          "p50_us": 86.416,
+          "p95_us": 126.458,
+          "p99_us": 147.416,
+          "max_us": 158.916
+        },
+        "decay": {
+          "n": 540,
+          "p50_us": 9.375,
+          "p95_us": 20.166,
+          "p99_us": 30.25,
+          "max_us": 42.041
+        },
+        "rest": {
+          "n": 360,
+          "p50_us": 6.834,
+          "p95_us": 8.708,
+          "p99_us": 15.292,
+          "max_us": 18.875
+        }
+      }
+    },
+    {
+      "spell": "spell.storm",
+      "ember_request": 2048,
+      "particles": [
+        2048,
+        2170
+      ],
+      "dropped": [
+        0,
+        0
+      ],
+      "fx_marks": [
+        2241,
+        3978
+      ],
+      "quads": [
+        2651,
+        4399
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        2,
+        3
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 215.291,
+        "p95_us": 334.958,
+        "p99_us": 390.125,
+        "max_us": 1369.375
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 867.792,
+        "p95_us": 1180.5,
+        "p99_us": 1407.459,
+        "max_us": 2429.208
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 945.916,
+        "p95_us": 1351.25,
+        "p99_us": 1510.291,
+        "max_us": 2544.125
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 76.042,
+        "p95_us": 181.5,
+        "p99_us": 216.208,
+        "max_us": 366.333
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 300,
+          "p50_us": 83.667,
+          "p95_us": 103.958,
+          "p99_us": 114.875,
+          "max_us": 140.875
+        },
+        "impact": {
+          "n": 300,
+          "p50_us": 150.084,
+          "p95_us": 216.208,
+          "p99_us": 242.75,
+          "max_us": 366.333
+        },
+        "decay": {
+          "n": 540,
+          "p50_us": 74.666,
+          "p95_us": 86.625,
+          "p99_us": 98.584,
+          "max_us": 123.333
+        },
+        "rest": {
+          "n": 360,
+          "p50_us": 63.917,
+          "p95_us": 77.791,
+          "p99_us": 81.916,
+          "max_us": 106.875
+        }
+      }
+    },
+    {
+      "spell": "spell.storm",
+      "ember_request": 16384,
+      "particles": [
+        4096,
+        4218
+      ],
+      "dropped": [
+        12288,
+        12288
+      ],
+      "fx_marks": [
+        4491,
+        6232
+      ],
+      "quads": [
+        4907,
+        6658
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        3,
+        4
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 262.25,
+        "p95_us": 336.917,
+        "p99_us": 347.083,
+        "max_us": 368.458
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 565,
+        "p95_us": 684.625,
+        "p99_us": 828.042,
+        "max_us": 1001
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 669.5,
+        "p95_us": 863,
+        "p99_us": 950.209,
+        "max_us": 1203.167
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 103.292,
+        "p95_us": 188.375,
+        "p99_us": 204.375,
+        "max_us": 228.292
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 300,
+          "p50_us": 108.542,
+          "p95_us": 119.416,
+          "p99_us": 129.833,
+          "max_us": 146.125
+        },
+        "impact": {
+          "n": 300,
+          "p50_us": 171.834,
+          "p95_us": 204.375,
+          "p99_us": 216.709,
+          "max_us": 228.292
+        },
+        "decay": {
+          "n": 540,
+          "p50_us": 100.208,
+          "p95_us": 110.625,
+          "p99_us": 115.958,
+          "max_us": 125.542
+        },
+        "rest": {
+          "n": 360,
+          "p50_us": 97.417,
+          "p95_us": 104.209,
+          "p99_us": 114.916,
+          "max_us": 115.083
+        }
+      }
+    },
+    {
+      "spell": "spell.gate",
+      "ember_request": 64,
+      "particles": [
+        64,
+        178
+      ],
+      "dropped": [
+        0,
+        0
+      ],
+      "fx_marks": [
+        78,
+        3010
+      ],
+      "quads": [
+        462,
+        3397
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        1,
+        2
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 141.75,
+        "p95_us": 174.042,
+        "p99_us": 191.5,
+        "max_us": 279.958
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 380.25,
+        "p95_us": 468.417,
+        "p99_us": 581.166,
+        "max_us": 747.083
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 516.375,
+        "p95_us": 619,
+        "p99_us": 717.75,
+        "max_us": 944.166
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 132.542,
+        "p95_us": 155.917,
+        "p99_us": 167.333,
+        "max_us": 239.292
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 370,
+          "p50_us": 51.583,
+          "p95_us": 71.5,
+          "p99_us": 79.917,
+          "max_us": 142.375
+        },
+        "impact": {
+          "n": 740,
+          "p50_us": 141.541,
+          "p95_us": 160.375,
+          "p99_us": 181.958,
+          "max_us": 239.292
+        },
+        "decay": {
+          "n": 390,
+          "p50_us": 73.958,
+          "p95_us": 149.333,
+          "p99_us": 162.625,
+          "max_us": 201.334
+        },
+        "rest": null
+      }
+    },
+    {
+      "spell": "spell.gate",
+      "ember_request": 2048,
+      "particles": [
+        2048,
+        2162
+      ],
+      "dropped": [
+        0,
+        0
+      ],
+      "fx_marks": [
+        2251,
+        5184
+      ],
+      "quads": [
+        2663,
+        5599
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        2,
+        3
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 244.542,
+        "p95_us": 281.625,
+        "p99_us": 299.625,
+        "max_us": 342
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 556.292,
+        "p95_us": 952.584,
+        "p99_us": 1042.625,
+        "max_us": 1530.959
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 739.208,
+        "p95_us": 1150.625,
+        "p99_us": 1234.292,
+        "max_us": 1716.084
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 176.958,
+        "p95_us": 202.25,
+        "p99_us": 215.416,
+        "max_us": 239.75
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 370,
+          "p50_us": 96.375,
+          "p95_us": 118.375,
+          "p99_us": 128,
+          "max_us": 133.25
+        },
+        "impact": {
+          "n": 740,
+          "p50_us": 188.041,
+          "p95_us": 207.458,
+          "p99_us": 223.083,
+          "max_us": 238.5
+        },
+        "decay": {
+          "n": 390,
+          "p50_us": 117.208,
+          "p95_us": 194.541,
+          "p99_us": 209.459,
+          "max_us": 239.75
+        },
+        "rest": null
+      }
+    },
+    {
+      "spell": "spell.gate",
+      "ember_request": 16384,
+      "particles": [
+        4096,
+        4210
+      ],
+      "dropped": [
+        12288,
+        12288
+      ],
+      "fx_marks": [
+        4501,
+        7436
+      ],
+      "quads": [
+        4918,
+        7856
+      ],
+      "batches": [
+        1,
+        1
+      ],
+      "sdl_draws": [
+        3,
+        4
+      ],
+      "sdl_submit_alloc_requests": 0,
+      "sdl_readback_alloc_requests": 15000,
+      "submit": {
+        "n": 1500,
+        "p50_us": 345.875,
+        "p95_us": 399.417,
+        "p99_us": 438.625,
+        "max_us": 518.583
+      },
+      "renderer_including_readback": {
+        "n": 1500,
+        "p50_us": 744.75,
+        "p95_us": 1096.625,
+        "p99_us": 1296.042,
+        "max_us": 1636.791
+      },
+      "total_including_readback": {
+        "n": 1500,
+        "p50_us": 966.458,
+        "p95_us": 1344.75,
+        "p99_us": 1525.875,
+        "max_us": 1865.666
+      },
+      "build": {
+        "n": 1500,
+        "p50_us": 223.459,
+        "p95_us": 250.958,
+        "p99_us": 260.625,
+        "max_us": 314.459
+      },
+      "build_by_phase": {
+        "gather": {
+          "n": 370,
+          "p50_us": 141.375,
+          "p95_us": 164,
+          "p99_us": 173.833,
+          "max_us": 205.791
+        },
+        "impact": {
+          "n": 740,
+          "p50_us": 234.875,
+          "p95_us": 255.25,
+          "p99_us": 270.167,
+          "max_us": 314.459
+        },
+        "decay": {
+          "n": 390,
+          "p50_us": 165.375,
+          "p95_us": 241.125,
+          "p99_us": 252.709,
+          "max_us": 265.292
+        },
+        "rest": null
+      }
+    }
+  ],
+  "process_peak_rss_bytes": 134594560,
+  "build_p99_budget_us": 0,
+  "pass": true
+}

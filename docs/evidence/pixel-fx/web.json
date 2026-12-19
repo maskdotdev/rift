@@ -1,0 +1,36 @@
+{
+  "offline": true,
+  "browser": "160.0.8195.19",
+  "frames": [
+    {
+      "schema": 1,
+      "spell": "spell.storm",
+      "time_ms": 496,
+      "phase": "impact",
+      "seed": 41,
+      "palette": "NATIVE",
+      "ember_request": 64,
+      "particles": 88,
+      "dropped": 0,
+      "marks": 1772,
+      "omitted": false,
+      "paused": true,
+      "cinema": false
+    },
+    {
+      "schema": 1,
+      "spell": "spell.gate",
+      "time_ms": 1770,
+      "phase": "decay",
+      "seed": 42,
+      "palette": "JADE",
+      "ember_request": 16384,
+      "particles": 4194,
+      "dropped": 12288,
+      "marks": 7228,
+      "omitted": false,
+      "paused": true,
+      "cinema": false
+    }
+  ]
+}

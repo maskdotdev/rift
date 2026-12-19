@@ -13,11 +13,55 @@ ROOT = Path(__file__).resolve().parents[1]
 RIFT = [sys.executable, str(ROOT / "rift")]
 
 
-def verify(folder, target):
+def lab_session(folder, project, manual, request, wait):
+    if manual:
+        request("size", "390x844")
+        request("wait", "1337")
+        state = request("capture", str(folder / "live.png"))
+        assert state["samples"] == 0 and state["build_p95_ns"] is None, state
+        subprocess.run(
+            [*RIFT, "capture", folder / "replay.png", "--project", project, "--trace", "-"],
+            input=b"size 390x844\nwait 1337\n",
+            stdout=subprocess.PIPE,
+            timeout=300,
+            check=True,
+        )
+        assert (folder / "live.png").read_bytes() == (folder / "replay.png").read_bytes()
+    else:
+        assert request("inspect")["samples"] > 0
+
+    request("key", "2")
+    request("tap", "vault.last")
+    request("tap", "slot.1000000")
+    request("key", "up")
+    request("key", "down")
+    request("key", "accept")
+
+    def check_selection():
+        state = request("inspect")
+        assert state["paused"] and state["selected_slot"] == 1000000
+        assert state["ui"]["navigation"] and state["ui"]["focus"] == "slot.1000000"
+        assert any(c["selected"] and c["id"] == "slot.1000000" for c in state["ui"]["controls"])
+
+    check_selection()
+    code = project / "vault.cpp"
+    original = code.read_text(encoding="utf-8")
+    assert "0x79a9dc" in original
+    code.write_text(original.replace("0x79a9dc", "0x71eedf"), encoding="utf-8")
+    wait("reloaded")
+    check_selection()
+    assert request("inspect")["samples"] == 0
+    request("key", "4")
+    if manual:
+        assert request("wait", "16")["samples"] == 0
+    else:
+        assert request("inspect")["samples"] > 0
+
+
+def verify(folder, target, lab=False):
     project = folder / "test game"
-    shutil.copytree(
-        ROOT / "examples/ruins", project, ignore=shutil.ignore_patterns("out", "art", "fonts")
-    )
+    source = ROOT / "examples" / ("lab" if lab else "ruins")
+    shutil.copytree(source, project, ignore=shutil.ignore_patterns("out", "art", "fonts"))
     args = ["--project", str(project)]
     log = folder / "events.jsonl"
     with log.open("w") as output:
@@ -75,6 +119,12 @@ def verify(folder, target):
 
     try:
         wait("started", timeout=420)
+        if lab:
+            lab_session(folder, project, target == ["--headless"], request, wait)
+            request("quit")
+            assert process.wait(timeout=10) == 0
+            print(json.dumps({"schema": 1, "project": "lab", "target": target[0], "events": seen}))
+            return
         if target == ["--headless"]:
             assert request("size", "390x844")["ui"]["bounds_px"] == [0, 0, 390, 844]
             request("size", "4096x241", success=False)
@@ -213,6 +263,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("run this check without Python -O")
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--lab", action="store_true", help="check lab timing, selection and focus")
     devices = cli.add_mutually_exclusive_group()
     devices.add_argument("--headless", action="store_true")
     devices.add_argument("--ios-sim")
@@ -225,4 +276,4 @@ if __name__ == "__main__":
         target = ["--ios-sim", args.ios_sim]
     (ROOT / ".work").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="test-live-", dir=ROOT / ".work") as work:
-        verify(Path(work), target)
+        verify(Path(work), target, args.lab)

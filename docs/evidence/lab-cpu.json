@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "host": "Darwin arm64",
+  "compiler": "AppleClang 21.0.0.21000401",
+  "configuration": "Release",
+  "width": 1280,
+  "height": 720,
+  "warmup": 120,
+  "samples": 5000,
+  "app_bytes": 2065088,
+  "ui_bytes": 1637064,
+  "scene_bytes": 294928,
+  "stage": "cpu_build_only",
+  "frames": [
+    {
+      "scene": "Orbit",
+      "sprites": 256,
+      "quads": [
+        1355,
+        1355
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 3,
+      "build": {
+        "p50_us": 29.042,
+        "p95_us": 29.583,
+        "p99_us": 34.625,
+        "max_us": 44.375
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Orbit",
+      "sprites": 1024,
+      "quads": [
+        2180,
+        2180
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 3,
+      "build": {
+        "p50_us": 51.667,
+        "p95_us": 54.75,
+        "p99_us": 66.708,
+        "max_us": 157.666
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Orbit",
+      "sprites": 4096,
+      "quads": [
+        5498,
+        5498
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 3,
+      "build": {
+        "p50_us": 156.916,
+        "p95_us": 175.625,
+        "p99_us": 191.25,
+        "max_us": 311.542
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Vault",
+      "slots": 1000,
+      "quads": [
+        669,
+        734
+      ],
+      "controls": [
+        61,
+        71
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 25.083,
+        "p95_us": 31.375,
+        "p99_us": 45.333,
+        "max_us": 374.708
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Vault",
+      "slots": 100000,
+      "quads": [
+        676,
+        742
+      ],
+      "controls": [
+        61,
+        71
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 26.041,
+        "p95_us": 31.5,
+        "p99_us": 33.459,
+        "max_us": 57.208
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Vault",
+      "slots": 1000000,
+      "quads": [
+        680,
+        746
+      ],
+      "controls": [
+        61,
+        71
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 26.0,
+        "p95_us": 31.625,
+        "p99_us": 33.459,
+        "max_us": 56.542
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Loom",
+      "clips": 1,
+      "quads": [
+        8434,
+        8434
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 4,
+      "build": {
+        "p50_us": 104.875,
+        "p95_us": 111.084,
+        "p99_us": 122.334,
+        "max_us": 245.25
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Loom",
+      "clips": 64,
+      "quads": [
+        8436,
+        8436
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 67,
+      "build": {
+        "p50_us": 107.5,
+        "p95_us": 114.083,
+        "p99_us": 125.083,
+        "max_us": 207.917
+      },
+      "new_calls": 0
+    },
+    {
+      "scene": "Loom",
+      "clips": 512,
+      "quads": [
+        8437,
+        8437
+      ],
+      "controls": [
+        8,
+        8
+      ],
+      "batches": 515,
+      "build": {
+        "p50_us": 109.833,
+        "p95_us": 116.75,
+        "p99_us": 131.875,
+        "max_us": 236.959
+      },
+      "new_calls": 0
+    }
+  ],
+  "p99_budget_us": 0,
+  "pass": true
+}
