@@ -13,8 +13,9 @@ def liveAbi = providers.gradleProperty('riftAbi').getOrElse('arm64-v8a')
 def targetDir = new File(providers.gradleProperty('riftOut').getOrElse(new File(workspace, 'out').path), 'android')
 layout.buildDirectory.set(targetDir)
 def assetsTask = tasks.register('riftAssets', Sync) {
-    from new File(projectDirRift, 'assets')
-    into new File(targetDir, 'rift-data/assets')
+    from(new File(projectDirRift, 'assets')) { into 'assets' }
+    from(new File(workspace, 'LICENSE')) { rename { 'Rift-LICENSE.txt' } }
+    into new File(targetDir, 'rift-data')
 }
 android {
     namespace config.id

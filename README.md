@@ -163,8 +163,13 @@ file I/O, window management, time sampling or heap allocation on the frame
 path. Capacities and rejection are part of the [frame contract](docs/design.md).
 Keep the application model, networking and authoritative game rules outside it.
 
-The example uses [original generated art](examples/ruins/art/prompts.md),
+See [Contributing](CONTRIBUTING.md) for local builds, checks and review evidence.
+
+## License
+
+Rift is available under the [MIT License](LICENSE). The SDK includes a copy
+in `share/licenses/Rift/LICENSE`. Third-party components retain their own licenses.
+
+The Amber Gate uses [original generated art](examples/ruins/art/prompts.md),
 [Alegreya and Source Sans 3](examples/ruins/fonts) under their included
 OFL terms, and [SDL3](examples/ruins/assets/SDL3-license.txt).
-
-See [Contributing](CONTRIBUTING.md) for local builds, checks and review evidence.

@@ -333,6 +333,8 @@ def stage(target, toolchain, out):
         root = configure("sdk", {"RIFT_SDL": "OFF", "RIFT_EXAMPLES": "OFF"})
         run(["cmake", "--install", root, "--prefix", out])
         return out
+    if target in ("windows", "linux"):
+        shutil.copyfile(ROOT / "LICENSE", out / "Rift-LICENSE.txt")
     if target == "android":
         outputs = android_build()
         shutil.copy2(outputs / "bundle/release/Rift-release.aab", out)
@@ -568,6 +570,9 @@ def check_install(root):
         dest = Path(tmp) / "sdk"
         target = Path(tmp) / "build"
         run(["cmake", "--install", root, "--prefix", dest])
+        notice = dest / "share/licenses/Rift/LICENSE"
+        if not notice.is_file() or notice.read_bytes() != (ROOT / "LICENSE").read_bytes():
+            raise ValueError("installed SDK is missing the Rift license or has a different copy")
         run(
             [
                 "cmake",

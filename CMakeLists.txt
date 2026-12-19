@@ -53,6 +53,7 @@ if(RIFT_ROOT AND NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
   include(CMakePackageConfigHelpers)
   install(TARGETS rift rift_agent EXPORT RiftTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
   install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+  install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/Rift")
   install(EXPORT RiftTargets NAMESPACE rift:: FILE RiftConfig.cmake
           DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Rift")
   write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/RiftConfigVersion.cmake"

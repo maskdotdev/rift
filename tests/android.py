@@ -38,6 +38,7 @@ def check(project, package):
                 )
             else:
                 assert "AndroidManifest.xml" in files
+            assert archive.read(prefix + "assets/Rift-LICENSE.txt") == (ROOT / "LICENSE").read_bytes()
             for path in (project / "assets").rglob("*"):
                 if path.is_file() and not path.name.startswith("."):
                     entry = prefix + "assets/" + path.relative_to(project).as_posix()
