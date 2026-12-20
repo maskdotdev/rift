@@ -1,0 +1,38 @@
+size 390x844
+tap fx.glacier
+tap time.peak
+expect load 1
+tap load.next
+expect load 6
+expect dropped 0
+tap load.next
+expect load 64
+tap pack.environment
+tap fx.aurora
+expect selected fx.aurora
+expect phase sustain
+size 844x390
+expect actionable pack.rewards
+expect actionable fx.rain
+expect actionable time.step
+expect actionable view.mirror
+tap load.next
+expect load 1
+down fx.petals
+move fx.wind
+up fx.wind
+expect selected fx.aurora
+tap stage.replay
+expect time 0
+tap time.slow
+wait 67
+expect time 16
+tap time.step
+expect time 32
+key 0
+wait 1
+expect time 33
+size 320x568
+expect actionable surface.next
+expect actionable palette.next
+expect actionable pack.status

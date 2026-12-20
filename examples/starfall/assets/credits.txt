@@ -1,0 +1,6 @@
+Starfall
+Original scenery, characters and lettering for the Rift example.
+The atlas baker in tools/starfall shares pixel drawing tools and small
+lettering with Red Pass. Icons are based on frames from the six FX packs.
+The effect samplers can be used independently of the example artwork.
+SDL is distributed under the terms in SDL3-license.txt.

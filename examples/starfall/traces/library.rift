@@ -1,0 +1,55 @@
+expect selected pack.elemental
+expect selected fx.inferno
+expect selected tour.toggle
+tap fx.thunder
+expect time 0
+wait 335
+expect phase gather
+wait 1
+expect phase impact
+tap time.pause
+wait 130
+expect time 336
+tap time.step
+expect time 352
+tap pack.projectiles
+expect selected fx.arrow
+expect selected time.pause
+key 2
+expect selected fx.fireball
+tap time.peak
+expect time 430
+tap time.slow
+key 0
+wait 43
+expect time 440
+wait 1
+expect time 441
+tap view.mirror
+tap palette.next
+tap surface.next
+tap intensity.next
+expect palette 1
+expect surface 1
+expect intensity 160
+expect selected view.mirror
+tap pack.status
+tap fx.stun
+expect phase sustain
+tap time.peak
+tap pack.rewards
+expect selected fx.level
+key 7
+expect selected fx.revive
+tap pack.environment
+key 9
+expect selected fx.aurora
+tap pack.combat
+expect selected fx.slash
+key 5
+expect selected fx.dodge
+tap view.toggle
+expect absent fx.dodge
+expect cinema 1
+key back
+expect cinema 0

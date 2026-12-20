@@ -75,10 +75,14 @@ Build a [single offline page](docs/performance-lab.md#open-it-offline) with
 
 ## Pixel effects
 
-Run `./rift play --project examples/combat-fx` for **Red Pass**. Freeze a hit,
-change its colors or trigger 64 at once. The [Combat FX pack](docs/combat-fx.md)
-can also feed a C++20 or JavaScript renderer without the example or SDL.
-For fire, lightning and portals, see [Spellwell](docs/pixel-fx.md).
+Run `./rift play --project examples/starfall` to try **[Starfall](examples/starfall/README.md)**.
+The [Rift FX library](docs/fx-library.md) includes 50 effects in six optional
+packs. Freeze a pose, change the ground or test 64 simultaneous effects.
+Use C++20 headers, a standalone WebAssembly module or an optional WebGL 2 pass.
+
+For the smaller [Combat FX pack](docs/combat-fx.md), run
+`./rift play --project examples/combat-fx`. For fire, lightning and portals,
+see [Spellwell](docs/pixel-fx.md).
 
 ## Make a game
 

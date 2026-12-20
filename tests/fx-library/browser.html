@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Rift FX • WebGL 2 checks</title>
+<style>
+  body { background:#090e22; color:#daf7ea; max-width:960px; margin:3rem auto; font:16px/1.6 monospace }
+  canvas { width:100%; height:auto; image-rendering:pixelated; background:#141430 }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere }
+</style>
+<h1>Rift FX / WebGL 2</h1>
+<canvas id="screen" width="960" height="540"></canvas>
+<pre id="status">Running renderer checks…</pre>
+<script type="module">
+import {loadFX} from './web/rift-fx.mjs';
+import {createBatch} from './web/batch.mjs';
+const canvas=document.querySelector('canvas'), output=document.querySelector('pre');
+const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const check=(condition,hint)=>{ if(!condition)throw new Error(hint); };
+const fails=work=>{try{work();}catch(e){return;}throw new Error('Expected rejection');};
+try {
+  const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false});
+  check(gl,'WebGL 2 unavailable');
+  const fx=await loadFX(), batch=createBatch(gl);
+  const width=canvas.width, height=canvas.height;
+  const sample=new Uint8Array(4);
+  const pixel=(x,y)=>gl.readPixels(x,height-1-y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,sample);
+  const clear=()=>{gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);};
+  gl.disable(gl.DITHER);
+  // A known reflected rectangle, one light and two overlaid colours.
+  const test={count:4,words:new Uint32Array([
+    0xfff9fffd,0x00ff0204,0x3366aa, 0x0000000a,0x01ff0909,0xff0000,
+    0x00000000,0x00ff0202,0x0000ff, 0x00000000,0x00800202,0xff0000
+  ])};
+  clear();batch.begin();batch.add(test,60,60,2);
+  check(batch.draw()===4,'Unexpected draw size');
+  pixel(54,46);check(sample.join()==='51,102,170,255','Integer alignment '+sample);
+  pixel(53,46);check(!sample[3],'Left bleed');
+  pixel(61,49);check(sample[3]===255,'Right edge lost');
+  pixel(61,50);check(!sample[3],'Bottom bleed');
+  pixel(60,60);check(Math.abs(sample[0]-128)<=1&&Math.abs(sample[2]-127)<=1&&sample[3]===255,'Painter order');
+  pixel(89,69);check(sample[0]>236&&sample[0]===sample[3],'Radial light');
+  pixel(80,60);check(!sample[3],'Light corner');
+  const tiny=createBatch(gl,6);
+  tiny.begin();tiny.add(test,200,200);
+  fails(()=>tiny.add(test,200,200));
+  fails(()=>tiny.draw());
+  pixel(200,200);check(!sample[3],'Partial draw after overflow');
+  tiny.dispose();fails(()=>tiny.begin());
+  batch.begin();fails(()=>batch.add(test,0,0,17));fails(()=>batch.draw());
+  fx.sample('glacier',510,1,{marks:13});
+  batch.begin();fails(()=>batch.add(fx,0,0));fails(()=>batch.draw());
+  const a=new Uint32Array(width*height), b=new Uint32Array(width*height);
+  const take=target=>gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(target.buffer));
+  const full={surface:'water'},small={surface:'water',marks:144};
+  let pixels=0;
+  for(const e of fx.effects) {
+    fx.sample(e.id,e.loop?1081:e.impactMs+92,124,full);
+    clear();batch.begin();batch.add(fx,480,358,2);
+    check(batch.draw()===fx.count,e.id+' count');take(a);
+    clear();batch.begin();
+    for(const layer of ['ground','body','front'])batch.add(fx,480,358,2,layer);
+    batch.draw();take(b);
+    let lit=0;
+    for(let i=0;i<a.length;++i){if(a[i]!==b[i])throw new Error(e.id+' layer mismatch'); if(a[i])++lit;}
+    check(lit>0,e.id+' invisible');
+    pixels+=lit;
+  }
+  check(gl.getError()===gl.NO_ERROR,'WebGL error');
+  output.textContent='Passed 50 image comparisons. Measuring 1, 6 and 64 simultaneous effects…';
+  await frame();
+  function stats(samples) {
+    samples.sort((a,b)=>a-b);
+    const rank=p=>Number(samples[Math.ceil(p*samples.length)-1].toFixed(3));
+    return {p50:rank(.5),p95:rank(.95),p99:rank(.99),max:rank(1)};
+  }
+  const workloads=[];
+  let hidden=document.hidden;
+  document.addEventListener('visibilitychange',()=>hidden=true);
+  const inputs=fx.effects;
+  const warm=100,frames=600;
+  for(const n of [1,6,64]) {
+    const cols=n===1?1:n===6?3:8;
+    const rows=n/cols,scale=n===1?3:n===6?2:1;
+    const submit=[],total=[];
+    let peak=0,low=Infinity;
+    for(let i=0;i<warm+frames;++i) {
+      const e=inputs[i%inputs.length];
+      const age=e.loop?i*17:e.impactMs+(i*17)%160;
+      const start=performance.now();
+      clear();batch.begin();
+      for(let j=0;j<n;++j) {
+        fx.sample(e.id,age,j+41,n===64?small:full);
+        const x=Math.round(width*(j%cols+.5)/cols);
+        const y=Math.round(height*(Math.floor(j/cols)+.7)/rows);
+        batch.add(fx,x,y,scale);
+      }
+      const count=batch.draw();
+      const built=performance.now();
+      pixel(480,270);
+      const end=performance.now();
+      if(i>=warm) {
+        submit.push(built-start);total.push(end-start);
+        peak=Math.max(peak,count);low=Math.min(low,count);
+      }
+      if(i%100===99)await frame();
+    }
+    check(gl.getError()===gl.NO_ERROR,'WebGL workload error');
+    workloads.push({n,submit_ms:stats(submit),read_ms:stats(total),range:[low,peak]});
+  }
+  const ext=gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+  const result={ok:true,pixels,effects:fx.effects.length,width,height,renderer,hidden,warm,frames,workloads};
+  output.textContent=JSON.stringify(result);
+  document.title='Passed • Rift FX WebGL 2';
+  // Keep the final scene on screen without an animation or background timer.
+  clear();batch.begin();
+  for(let j=0;j<9;++j){
+    fx.sample(inputs[j+7].id,inputs[j+7].impactMs+245,j+17,full);
+    batch.add(fx,160+320*(j%3),150+180*Math.floor(j/3),1);
+  }
+  batch.draw();
+} catch(error) {
+  output.textContent=String(error)+'\n'+error.stack;
+  document.title='Failed • Rift FX WebGL 2';
+}
+</script>
+</html>

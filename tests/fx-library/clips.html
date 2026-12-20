@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Rift FX / clip checks</title>
+<style>
+  body { background:#0b1024; color:#eef2ff; font:16px/1.6 monospace; margin:4vw }
+  canvas { display:block; image-rendering:pixelated; width:min(92vw,768px); background:#161735 }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere }
+</style>
+<h1>Rift FX / Recorded poses</h1>
+<canvas width="256" height="256"></canvas>
+<pre>Comparing direct and cached WebGL 2 pixels…</pre>
+<script type="module">
+import {loadFX} from './web/rift-fx.mjs';
+import {bakeClip} from './web/clip.mjs';
+import {createBatch} from './web/batch.mjs';
+const report=document.querySelector('pre');
+try {
+  const gl=document.querySelector('canvas').getContext('webgl2',{antialias:false});
+  if(!gl) throw new Error('WebGL 2 unavailable');
+  const fx=await loadFX(),batch=createBatch(gl,1024);
+  const a=new Uint8Array(4*256*256),b=new Uint8Array(a.length);
+  const draw=(pose,out)=>{
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    batch.begin();
+    batch.add(pose,128,169);
+    batch.draw();
+    gl.readPixels(0,0,256,256,gl.RGBA,gl.UNSIGNED_BYTE,out);
+  };
+  const trials=[];
+  for(const marks of [1024,144]){
+    let frames=0,lit=0,bytes=0;
+    for(const id of ['ward','burning','frozen','suspend']){
+      const options={marks,fps:30,seed:29,palette:id==='ward'?'violet':'native'};
+      const clip=bakeClip(fx,id,options);
+      bytes+=clip.bytes;
+      for(let i=0;i<clip.length;i++){
+        const tick=clip.at(Math.ceil(i*1000/30));
+        fx.sample(id,Math.floor(i*1000/30),29,options);
+        draw(fx,a);draw(tick,b);
+        let visible=0;
+        for(let j=0;j<a.length;++j) {
+          if(a[j]!==b[j])throw new Error(id+' frame '+i+' byte '+j+' differs');
+          if(j%4===3 && a[j])++visible;
+        }
+        if(!visible)throw new Error(id+' frame '+i+' is empty');
+        lit+=visible;
+        ++frames;
+      }
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+    }
+    trials.push({marks,frames,lit,bytes});
+  }
+  if(gl.getError()!==gl.NO_ERROR)throw new Error('WebGL error');
+  report.textContent=JSON.stringify({ok:true,trials});
+  document.title='Passed • Rift FX clips';
+  const clip=bakeClip(fx,'frozen',{seed:29});
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  batch.begin();
+  batch.add(clip.at(507),128,188,3);
+  batch.draw();
+  batch.dispose();
+} catch(error) {
+  report.textContent=String(error)+'\n'+error.stack;
+  document.title='Failed • Rift FX clips';
+}
+</script>
+</html>

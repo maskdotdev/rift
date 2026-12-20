@@ -1,0 +1,7 @@
+{
+  "ok": true,
+  "trials": [
+    {"marks": 1024, "frames": 264, "lit": 1333906, "bytes": 1110324},
+    {"marks": 144, "frames": 264, "lit": 1333783, "bytes": 208536}
+  ]
+}
