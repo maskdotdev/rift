@@ -19,7 +19,7 @@ export replaces generated files.
 
 | Target | Result under the target folder | Requirements and limits |
 | --- | --- | --- |
-| `sdk` | Headers, static libraries and CMake config | Native compiler, CMake 3.22+, Ninja. No SDL or network. Build for the architecture of the consumer. |
+| `sdk` | Headers, static libraries, CMake config and optional [panel author](panels.md) | Native compiler, CMake 3.22+, Ninja. No SDL or network. Build for the architecture of the consumer. |
 | `macos` | `Rift.app` | macOS and Xcode. Universal arm64 and x86_64, macOS 13+. Locally ad-hoc signed. Distribution needs release signing and notarization or the appropriate store process. |
 | `windows` | `Rift.exe` and `assets/` | Windows host, a CMake toolchain, or a Zig cross-build. The x86-64 cross-build includes `SDL3.dll`. |
 | `linux` | `Rift` and `assets/` | Native Linux with SDL build prerequisites or a configured toolchain. The Mac cross-build targets x86-64 glibc 2.28 and X11. It disables Wayland, PipeWire, ALSA, PulseAudio, JACK, libudev and HIDAPI libusb. |
@@ -69,10 +69,11 @@ To consume an installed SDK set `CMAKE_PREFIX_PATH` to `out/packages/sdk`.
 
 ```cmake
 find_package(Rift 0.1 CONFIG REQUIRED)
-target_link_libraries(my_client PRIVATE rift::rift rift::agent)
+target_link_libraries(my_client PRIVATE rift::rift)
 ```
 
-`rift::agent` is optional. To bring a full game into a different host, use
+For inspection and scripted input, link `rift::agent` alone. It brings in
+`rift::rift` automatically. To bring a full game into a different host, use
 a source build with that platform's compiler and an absolute project path.
 
 ```cmake

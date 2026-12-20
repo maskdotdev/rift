@@ -48,6 +48,33 @@ def check(work):
 
     validate({"id": config["id"], "title": config["title"]}, True)
     validate(dict(config, version="2.3.7", build=374), True)
+    # A project can outlive a checkout of the SDK. Reuse its generated
+    # output path without confusing the CMake source with the game.
+    if "--fresh" in subprocess.check_output(["cmake", "--help"], text=True):
+        prior = work / "Other SDK"
+        prior.mkdir()
+        cache = game / "out/cpu"
+        prior.joinpath("CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.22)\nproject(Rift NONE)\n"
+            'set(RIFT_PROJECT_DIR "${RIFT_PROJECT_DIR}" CACHE PATH "game")\n'
+        )
+        def old_build(project):
+            run("cmake", "-S", prior, "-B", cache, "-G", "Ninja",
+                f"-DRIFT_PROJECT_DIR:PATH={project}", valid=True)
+        old_build(work / "Some other game")
+        marker = cache / "CMakeFiles/previous"
+        marker.write_text("untouched")
+        run(*rift, "inspect", "--project", game, valid=False)
+        assert marker.read_text() == "untouched"
+        old_build(game)
+        evidence = cache / "keep.txt"
+        evidence.write_text("not a CMake file")
+        run(*rift, "inspect", "--project", game, valid=True)
+        assert evidence.read_text() == "not a CMake file" and not marker.exists()
+        assert f"CMAKE_HOME_DIRECTORY:INTERNAL={ROOT.as_posix()}" in (cache / "CMakeCache.txt").read_text()
+        marker.write_text("incremental")
+        run(*rift, "inspect", "--project", game, valid=True)
+        assert marker.read_text() == "incremental"
     for patch in (
         {"id": "com.example.my_game"},
         {"id": "com.example.42"},

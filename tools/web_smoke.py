@@ -11,6 +11,36 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def check_high_density(browser, url):
+    # CSS size, WebGL buffer and game coordinates must agree, including on
+    # cold start before the first resize event.
+    page = browser.new_page(
+        viewport={"width": 390, "height": 844}, device_scale_factor=2, offline=url.startswith("file:")
+    )
+    page.set_default_timeout(12000)
+    page.goto(url)
+    page.wait_for_selector("#status", state="hidden")
+
+    def expect_size(w, h):
+        rect = page.locator("#canvas").bounding_box()
+        if not rect or (rect["width"], rect["height"]) != (w, h):
+            raise AssertionError(f"Expected a {w}x{h} canvas, got {rect}")
+        page.wait_for_function(
+            """() => {
+                const c = document.querySelector('#canvas');
+                const s = window.rift.inspect();
+                return c.width === innerWidth * 2 && c.height === innerHeight * 2 &&
+                    s?.ui.error === 'ok' && s.ui.bounds_px[2] === c.width &&
+                    s.ui.bounds_px[3] === c.height;
+            }"""
+        )
+
+    expect_size(390, 844)
+    page.set_viewport_size({"width": 844, "height": 390})
+    expect_size(844, 390)
+    page.close()
+
+
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -227,6 +257,7 @@ def smoke(root: Path, evidence: Path, lab: bool = False):
             capture("web-reward")
             tap("run.again")
             expect("s.page === 'field' && s.turns === 0")
+            check_high_density(browser, page.url)
             if errors:
                 raise RuntimeError(errors)
             print("WebAssembly keyboard, resize and touch smoke passed")

@@ -42,6 +42,7 @@ step reports the line and current focus to stderr and exits nonzero.
 | `down ID`, `move ID`, `up ID` | Build a gesture using the named control's center. Events follow physical hit testing. |
 | `key left`, `right`, `up`, `down`, `next`, `previous` | Navigate by geometry or declaration order. Use `key` before each direction. |
 | `key 1` through `key 9`, then `key 0` | Activate one of the game’s numbered shortcuts. An unbound key fails the command. |
+| `key a` through `key z` | Send a letter to the app's accelerator hook. ASCII case is normalized. B invokes Menu on clients without the hook. An unbound letter fails the command. |
 | `key accept`, `key cancel` | Activate focus or cancel pointer capture. |
 | `key menu`, `key back`, `back` | Open the project's menu or send its back shortcut. |
 | `wheel ID ROWS` | Scroll at a visible control by a signed number of rows, from −4096 to 4096. Fails when nothing can move. |

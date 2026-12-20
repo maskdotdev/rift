@@ -103,6 +103,76 @@ void input() {
     e.type = SDL_EVENT_WINDOW_FOCUS_LOST;
     CHECK(sdl::translate(e, bounds, 400, 800, out) && out.kind == EventKind::cancel);
 }
+void letters() {
+    struct Menu {
+        Ui ui;
+        char picked = 0;
+        bool accelerator(char letter) {
+            picked = letter;
+            return letter == 'I';
+        }
+        bool shortcut(Shortcut) { std::abort(); }
+        void intent(Name) { std::abort(); }
+    };
+    struct Legacy {
+        Ui ui;
+        bool shortcut(Shortcut key) { return key == Shortcut::menu; }
+        void intent(Name) { std::abort(); }
+    };
+    auto client = std::make_unique<Client<Menu>>();
+    auto original = std::make_unique<Client<Legacy>>();
+    for (char c = 'a'; c <= 'z'; ++c) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.key = SDL_Keycode(c);
+        const char canonical = char(c - 'a' + 'A');
+        CHECK(sdl::accelerator(e) == canonical);
+        CHECK(commands::key(*client, std::string_view(&c, 1)) == (c == 'i'));
+        CHECK(client->app.picked == canonical);
+        CHECK(commands::key(*original, std::string_view(&c, 1)) == (c == 'b'));
+        Shortcut key = Shortcut::back;
+        CHECK(sdl::shortcut(e, key) == (c == 'b'));
+        CHECK(key == (c == 'b' ? Shortcut::menu : Shortcut::back));
+        e.key.mod = SDL_KMOD_SHIFT;
+        CHECK(sdl::accelerator(e) == canonical);
+        e.key.repeat = true;
+        CHECK(!sdl::accelerator(e));
+        e.key.repeat = false;
+        e.type = SDL_EVENT_KEY_UP;
+        CHECK(!sdl::accelerator(e));
+    }
+    CHECK(!client->accelerator('[') && !client->accelerator('1'));
+    auto& ui = client->app.ui;
+    CHECK(ui.begin({0, 0, 44, 44}) == Error::ok);
+    CHECK(!client->accelerator('I'));
+    ui.reject(Error::layout);
+    CHECK(ui.finish() == Error::layout && !client->accelerator('I'));
+    CHECK(client->app.picked == 'Z');
+}
+void modified_input() {
+    SDL_Event raw{};
+    raw.type = SDL_EVENT_KEY_DOWN;
+    for (const auto mod : {SDL_KMOD_CTRL, SDL_KMOD_ALT, SDL_KMOD_GUI, SDL_KMOD_MODE}) {
+        raw.key.mod = SDL_Keymod(mod);
+        for (const auto code :
+             {SDLK_B, SDLK_ESCAPE, SDLK_1, SDLK_0, SDLK_RETURN, SDLK_SPACE, SDLK_RIGHT, SDLK_TAB}) {
+            raw.key.key = code;
+            Shortcut key{};
+            Event event{};
+            CHECK(!sdl::accelerator(raw));
+            CHECK(!sdl::shortcut(raw, key));
+            CHECK(!sdl::translate(raw, {0, 0, 390, 844}, 390, 844, event));
+        }
+    }
+    raw.key.mod = SDL_KMOD_SHIFT;
+    raw.key.key = SDLK_1;
+    Shortcut key{};
+    CHECK(!sdl::shortcut(raw, key));
+    raw.key.key = SDLK_TAB;
+    Event event{};
+    CHECK(sdl::translate(raw, {0, 0, 390, 844}, 390, 844, event) && event.kind == EventKind::previous);
+}
+
 void number_row() {
     struct Recorder {
         Shortcut last = Shortcut::back;
@@ -128,7 +198,7 @@ void number_row() {
         event.type = SDL_EVENT_KEY_UP;
         CHECK(!sdl::shortcut(event, key));
     }
-    for (const auto bad : {"", "/", ":", "10", "00"}) {
+    for (const auto bad : {"", "/", ":", "10", "00", "B", "a", "Z"}) {
         CHECK(!commands::key(recorder, bad));
     }
     recorder.bound = false;
@@ -180,6 +250,56 @@ void controller() {
     CHECK(!sdl::sample(pad, stick, 1000, event) && !stick.held());
     SDL_CloseGamepad(pad);
     SDL_Quit();
+}
+
+void large_gradient() {
+    // A high atlas coordinate times a large destination area can overflow
+    // SDL's software triangle sampler even when RenderPresent succeeds.
+    auto ui = std::make_unique<Ui>();
+    auto painter = std::make_unique<sdl::Presenter>();
+    auto* dst = SDL_CreateSurface(1024, 640, SDL_PIXELFORMAT_RGBA32);
+    CHECK(dst);
+    auto* sw = SDL_CreateSoftwareRenderer(dst);
+    CHECK(sw);
+    auto* sheet = SDL_CreateSurface(2048, 32, SDL_PIXELFORMAT_RGBA32);
+    const SDL_Rect green{0, 0, 32, 32};
+    CHECK(sheet && SDL_FillSurfaceRect(sheet, nullptr, 0xffffffff));
+    CHECK(SDL_FillSurfaceRect(sheet, &green, SDL_MapSurfaceRGBA(sheet, 0, 255, 0, 255)));
+    auto* texture = SDL_CreateTextureFromSurface(sw, sheet);
+    SDL_DestroySurface(sheet);
+    CHECK(texture);
+
+    constexpr Rect screen{0, 0, 512, 320};
+    constexpr Image white{1, {1800.f / 2048, .5f, 2.f / 2048, .125f}};
+    constexpr Image icon{1, {0, 0, 32.f / 2048, 1}};
+    CHECK(ui->begin(screen, 1, white) == Error::ok);
+    ui->image(screen, icon);
+    ui->gradient(screen, rgb(0xff0000), rgb(0x0000ff));
+    ui->image({100, 100, 32, 32}, icon);
+    CHECK(ui->finish() == Error::ok);
+    CHECK(ui->view().batches.size() == 1);
+    // A rejected candidate cannot change what the last frame means.
+    CHECK(ui->begin(screen, 1, icon) == Error::ok);
+    ui->reject(Error::geometry);
+    CHECK(ui->finish() == Error::geometry);
+    CHECK(painter->draw(sw, ui->view(), {&texture, 1}, 1));
+    CHECK(SDL_RenderPresent(sw));
+    CHECK(painter->stats().draws == 1);
+    CHECK(painter->draw(sw, ui->view(), {&texture, 1}, 2));
+    CHECK(SDL_RenderPresent(sw));
+    CHECK(painter->stats().draws == 3 && painter->stats().quads == 3);
+    const auto at = [&](int x, int y) {
+        Color c;
+        CHECK(SDL_ReadSurfacePixel(dst, x, y, &c.r, &c.g, &c.b, &c.a));
+        return c;
+    };
+    const Color top = at(200, 64), bottom = at(900, 576);
+    CHECK(top.r > 220 && top.g == 0 && top.b < 35);
+    CHECK(bottom.r < 35 && bottom.g == 0 && bottom.b > 220);
+    CHECK(at(220, 220) == rgb(0x00ff00));
+    SDL_DestroyTexture(texture);
+    SDL_DestroyRenderer(sw);
+    SDL_DestroySurface(dst);
 }
 
 void pixels() {
@@ -284,8 +404,11 @@ void pixels() {
 int main() {
     inbox();
     input();
+    letters();
+    modified_input();
     number_row();
     pixels();
+    large_gradient();
     controller();
     std::puts("SDL input, virtual controller, lifecycle, overflow and software raster checks passed");
 }

@@ -17,6 +17,7 @@ struct Game {
     void presented(bool interrupted) { host::presented(client.app, interrupted); }
     bool input(Event e) { return client.input(e); }
     bool shortcut(Shortcut key) { return client.shortcut(key); }
+    bool accelerator(char letter) { return client.accelerator(letter); }
     bool animating() const { return client.animating(); }
     void advance(uint32_t ms) { client.advance(ms); }
 };

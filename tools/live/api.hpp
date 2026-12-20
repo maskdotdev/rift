@@ -5,7 +5,7 @@
 #include <rift/reload.hpp>
 
 namespace rift::live {
-inline constexpr uint32_t protocol = 5; // TexturePage includes the filtering mode.
+inline constexpr uint32_t protocol = 6; // Letter accelerators on the measured host.
 struct Api {
     uint32_t version;
     size_t size, ui_bytes, state_bytes;
@@ -18,6 +18,7 @@ struct Api {
     void (*presented)(void*, bool interrupted);
     bool (*input)(void*, Event);
     bool (*shortcut)(void*, Shortcut);
+    bool (*accelerator)(void*, char);
     bool (*animating)(void*);
     void (*advance)(void*, uint32_t);
     bool (*save)(void*, reload::State&);

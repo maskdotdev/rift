@@ -37,13 +37,25 @@ enum class Shortcut : uint8_t {
     return true;
 }
 
+inline constexpr size_t shortcut_digits = size_t(Shortcut::slot0) - size_t(Shortcut::slot1) + 1;
+
+// Character accelerators never alias the ordinal shortcuts used to index slots.
+// Both the device host and scripted commands normalize the same ASCII alphabet.
+[[nodiscard]] constexpr char key_letter(uint32_t code) {
+    if (code >= 'a' && code <= 'z') {
+        code -= 'a' - 'A';
+    }
+    return code >= 'A' && code <= 'Z' ? char(code) : '\0';
+}
+
 // The user's paint function writes geometry and controls only. It can run twice
 // on a transition if focus or hover moves after publishing the first layout.
 // Invalid frames never replace the last good view. All state changes belong in
-// intent(), shortcut() or advance(), never in paint().
+// intent(), input handlers or advance(), never in paint().
 template <class Paint>
 [[nodiscard]] Error compose(Ui& ui, Viewport v, uint16_t pages, Image white, Paint&& paint,
-                            std::string_view requested_focus = {}) {
+                            std::string_view requested_focus = {},
+                            FocusMode mode = FocusMode::navigation) {
     const auto once = [&]() {
         if (ui.begin(v.screen, pages, white) != Error::ok) {
             return ui.finish();
@@ -63,7 +75,7 @@ template <class Paint>
     if (first != Error::ok) {
         return first;
     }
-    const bool requested = !requested_focus.empty() && ui.focus(requested_focus);
+    const bool requested = !requested_focus.empty() && ui.focus(requested_focus, mode);
     if (requested || ui.hovered() != hover || (ui.navigation() && ui.focused() != focus)) {
         return once();
     }
@@ -89,10 +101,24 @@ template <class App> class Client final {
         return bool(action);
     }
     bool shortcut(Shortcut key) {
+        if (app.ui.recording() || app.ui.error() != Error::ok) {
+            return false;
+        }
         if constexpr (requires { app.shortcut(key); }) {
             return app.shortcut(key);
         }
         return false;
+    }
+    // Hosts pass a normalized letter. An opted-in application owns the whole
+    // alphabet, including B. Never retry an unbound letter as another action.
+    bool accelerator(char letter) {
+        if (letter < 'A' || letter > 'Z' || app.ui.recording() || app.ui.error() != Error::ok) {
+            return false;
+        }
+        if constexpr (requires { app.accelerator(letter); }) {
+            return app.accelerator(letter);
+        }
+        return letter == 'B' && shortcut(Shortcut::menu);
     }
     void advance(uint32_t ms) {
         if constexpr (requires { app.advance(ms); }) {

@@ -21,6 +21,7 @@ class Module final {
     void presented(bool interrupted) { api_->presented(data_, interrupted); }
     bool input(Event e) { return api_->input(data_, e); }
     bool shortcut(Shortcut k) { return api_->shortcut(data_, k); }
+    bool accelerator(char letter) { return api_->accelerator(data_, letter); }
     bool animating() const { return api_->animating(data_); }
     void advance(uint32_t ms) { api_->advance(data_, ms); }
     bool textures(sdl::Textures& target, SDL_Renderer* renderer) const;

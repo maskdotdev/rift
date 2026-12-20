@@ -3,7 +3,9 @@
 #include <cstdio>
 #include <memory>
 #include <rift/agent.hpp>
-#include <rift/client.hpp>
+#include <rift/collection.hpp>
+#include <rift/panel.hpp>
+#include <rift/shortcuts.hpp>
 #include <rift/widgets.hpp>
 
 int main() {
@@ -18,6 +20,12 @@ int main() {
     if (err != Error::ok || ui->view().batches.size() != 1) {
         return 1;
     }
+    constexpr Shortcuts keys{.menu = "health"};
+    const Grid grid{port.safe, 2, 1, 48, 2};
+    if (!ui->focus(keys.target(Shortcut::menu), FocusMode::quiet) || ui->navigation() ||
+        grid_neighbor(grid, 0, EventKind::below) != 1) {
+        return 4;
+    }
     const auto tap = agent::tap(*ui, "health");
     if (tap.status != agent::Status::activated || tap.action.target.view() != "health") {
         return 2;
@@ -26,5 +34,11 @@ int main() {
     if (agent::inspect(*ui, port.scale, memory).empty()) {
         return 3;
     }
+    panel::Program panel;
+    constexpr std::uint8_t card[]{'R', 'P', 'N', 'L', 1, 1, 0, 0,
+                                   0, 0, 0, panel::field_target, 1, 0, 0};
+    if (!panel.load(card, {.fields = 1, .required = 1})) return 5;
+    const auto layout = panel.layout(port.safe, 0, 0, [](panel::Item, float) { return 28.f; });
+    if (!layout || layout->size() != 1 || (*layout)[0].box.w != port.safe.w) return 6;
     std::puts(memory.data());
 }

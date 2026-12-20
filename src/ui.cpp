@@ -90,7 +90,8 @@ View Ui::view() const {
             {b.batches.data(), b.batch_count},
             {b.controls.data(), b.control_count},
             revision_,
-            b.culled};
+            b.culled,
+            b.white};
 }
 Error Ui::begin(Rect bounds, uint16_t pages, Image white) {
     if (recording_) {
@@ -115,7 +116,7 @@ Error Ui::begin(Rect bounds, uint16_t pages, Image white) {
     b.quad_count = b.batch_count = b.control_count = b.culled = 0;
     depth_ = 0;
     pages_ = pages;
-    white_ = white;
+    b.white = white;
     for (uint16_t i = 0; i < used_name_count_; ++i) {
         names_[used_name_slots_[i]] = 0;
     }
@@ -216,7 +217,7 @@ void Ui::line_small(Point a, Point b, float width, Color color) {
     }
     const double inv = double(width) / (2.0 * std::sqrt(len2));
     const float x = float(-dy * inv), y = float(dx * inv);
-    quad({{{a.x - x, a.y - y}, {b.x - x, b.y - y}, {b.x + x, b.y + y}, {a.x + x, a.y + y}}}, white_,
+    quad({{{a.x - x, a.y - y}, {b.x - x, b.y - y}, {b.x + x, b.y + y}, {a.x + x, a.y + y}}}, back_->white,
          color, color);
 }
 void Ui::push_clip(Rect area) {
@@ -285,7 +286,7 @@ void Ui::stroke(Rect r, float width, Color color) {
             ++back_->culled;
             return;
         }
-        emit_rect(x, y, right, base, white_.uv, color, color, white_.page);
+        emit_rect(x, y, right, base, back_->white.uv, color, color, back_->white.page);
         return;
     }
     const float x0 = r.x, y0 = r.y, x1 = r.right(), y1 = r.bottom();
@@ -298,7 +299,7 @@ void Ui::stroke(Rect r, float width, Color color) {
             ++back_->culled;
             return;
         }
-        emit_rect(ex0, ey0, ex1, ey1, white_.uv, color, color, white_.page);
+        emit_rect(ex0, ey0, ex1, ey1, back_->white.uv, color, color, back_->white.page);
     };
     edge(x0, y0, x1, yi0);
     edge(x0, yi1, x1, y1);

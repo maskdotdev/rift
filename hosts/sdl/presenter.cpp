@@ -32,6 +32,22 @@ SDL_Rect scissor(Rect r, float scale) {
     return {left, top, int(std::ceil(r.right() * scale)) - left,
             int(std::ceil(r.bottom() * scale)) - top};
 }
+// SDL 3.4's software triangle sampler stores a source texel coordinate times
+// the destination determinant in a signed int. Each axis has one fractional
+// bit. Bound either triangle by its box, allowing for pixel snapping.
+bool needs_untextured_fill(const Quad& quad, Rect white, const SDL_Texture& page, float scale) {
+    if (quad.uv != white) {
+        return false;
+    }
+    const auto& p = quad.xy;
+    const auto [left, right] = std::minmax({p[0].x, p[1].x, p[2].x, p[3].x});
+    const auto [top, bottom] = std::minmax({p[0].y, p[1].y, p[2].y, p[3].y});
+    const double width = double(right * scale) - double(left * scale) + 1;
+    const double height = double(bottom * scale) - double(top * scale) + 1;
+    const double texel =
+        std::ceil(std::max(white.right() * float(page.w), white.bottom() * float(page.h)));
+    return 4 * width * height * texel > INT32_MAX;
+}
 template <bool Snap, bool UnitScale>
 void expand_chunk(SDL_Vertex* dst, const Quad* src, size_t count, float scale) {
     for (size_t i = 0; i < count; ++i) {
@@ -92,9 +108,8 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
         return false;
     }
     const char* driver = SDL_GetRendererName(renderer);
-    const bool snap = driver && std::strcmp(driver, "software") == 0;
+    const bool software = driver && std::strcmp(driver, "software") == 0;
     const bool unit_scale = scale == 1.f;
-    const Quad* const quads = view.quads.data();
     Rect clip{};
     for (const Batch& batch : view.batches) {
         if (clip != batch.clip) {
@@ -105,11 +120,27 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
             }
             ++stats_.clips;
         }
-        SDL_Texture* texture = batch.page ? textures[batch.page - 1] : nullptr;
-        for (size_t start = 0; start < batch.count; start += chunk) {
-            const size_t count = std::min(chunk, batch.count - start);
-            const Quad* const src = quads + batch.first + start;
-            if (!snap) {
+        SDL_Texture* page = batch.page ? textures[batch.page - 1] : nullptr;
+        auto quads = view.quads.subspan(batch.first, batch.count);
+        while (!quads.empty()) {
+            SDL_Texture* texture = page;
+            size_t count = std::min(chunk, quads.size());
+            // Only split software batches around oversized white samples.
+            // Real artwork keeps its texture, clip and paint order.
+            if (software && page && batch.page == view.white.page) {
+                const auto untextured = [&](size_t i) {
+                    return needs_untextured_fill(quads[i], view.white.uv, *page, scale);
+                };
+                const bool solid = untextured(0);
+                texture = solid ? nullptr : page;
+                size_t run = 1;
+                while (run < count && untextured(run) == solid) {
+                    ++run;
+                }
+                count = run;
+            }
+            const Quad* const src = quads.data();
+            if (!software) {
                 if (unit_scale) {
                     expand_chunk<false, true>(vertices_.data(), src, count, scale);
                 } else {
@@ -129,6 +160,7 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
             }
             stats_.quads += uint32_t(count);
             ++stats_.draws;
+            quads = quads.subspan(count);
         }
     }
     return SDL_SetRenderClipRect(renderer, nullptr);

@@ -33,6 +33,11 @@ Use exactly three numeric components and an integer build from 1 through
 2,100,000,000. The local package inventory records these fields for every
 game target. Restart development hosts after changing the manifest.
 
+When a project moves to a different Rift checkout, the launcher can refresh
+the matching project’s Ninja cache with CMake 3.24 or newer. It leaves
+other projects and linked build trees alone. On older CMake versions,
+start with a fresh build directory after changing checkouts.
+
 ## One frame
 
 1. The host maps pixel bounds, safe area insets and density through
@@ -68,15 +73,67 @@ rift::label(ui, atlas::body, "Inventory", slot, {18, {}, rift::Align::center});
 
 Use `rift::widgets::button` or `rift::widgets::meter` for a default treatment.
 See [widgets.hpp](../include/rift/widgets.hpp). Use `rift::split` for fixed and
-weighted tracks and `rift::Clip` for a scoped intersection. Emit just
-`grid.visible().first` through `grid.visible().end - 1` for a virtual grid.
-Use the record ID in control names so scrolling never changes an item's identity.
+weighted tracks and `rift::Clip` for a scoped intersection.
+
+For cards that can change between releases, [describe rows and local links
+in TypeScript](panels.md). The native host supplies the fields and actions.
+An update can rearrange them and add a detail page without rebuilding.
+
+## Shortcuts and focus
+
+Include `<rift/shortcuts.hpp>`. Make a map for each input layer and route
+against the one that is active. The number row is ordered 1 through 9, then 0.
+An empty mapping leaves focus and any held contact alone.
+
+```cpp
+bool App::shortcut(rift::Shortcut key) {
+    static constexpr rift::Shortcuts play{.menu = "pack.open", .digits = {"strike", "heal"}};
+    static constexpr rift::Shortcuts bag{.back = "pack.close", .menu = "pack.close"};
+    return rift::route_shortcut(*this, key, pack_open ? bag : play);
+}
+bool App::accelerator(char letter) {
+    return (letter == 'I' || letter == 'B') && shortcut(rift::Shortcut::menu);
+}
+```
+
+`route_shortcut` resolves a control ID and calls `activate`. The default
+`ContactPolicy::keep` ignores the key during a press. With
+`ContactPolicy::cancel`, a valid key can take over a press. Either policy
+requires a published, enabled target with a reachable center. A successful
+activation focuses it, dispatches Accept and calls `intent` once. Use
+`rift::activate(*this, id)` for a custom mapping. A true return means an
+intent was emitted. The application decides if the requested action succeeds.
+
+If Menu should eventually restore a different control, remember
+`const auto origin = ui.focused();` **before** routing and keep the owning
+`Name` or a stable application ID. A view into a temporary name expires.
+Pass the destination ID to `compose` after the new layout is ready.
+Use `rift::FocusMode::quiet` as the last argument for touch restoration. The
+same mode works with `ui.focus(id, mode)`. The default is `navigation`.
+A quiet target remains addressable and the next navigation event shows focus.
+A missing or covered target cannot change input mode or cancel a press.
 
 ## Scroll a virtual inventory
 
 Store the grid in the app. Keep the viewport and count in sync with the current
-screen, carry the offset between frames and draw only the visible range in a
-`rift::Clip`. Offer input only to active scroll regions, front to back.
+screen and carry the offset between frames. Include `<rift/collection.hpp>`.
+Use a stable record ID in each control name so scrolling never changes identity.
+
+```cpp
+rift::visible_cells(ui, items_grid, [&](rift::GridCell cell) {
+    const auto& item = items[cell.index];
+    const auto state = ui.control(item.id, item.title, cell.box, rift::Role::item);
+    draw_item(ui, cell.box, item, state);
+});
+```
+
+The helper clips to the viewport and any outer clip. Each callback receives
+an absolute index and a zero-based row relative to the grid's visible range.
+An invalid grid rejects the frame. A rejected cell stops iteration.
+`rift::scroll_thumb(grid, track, minimum)` returns geometry for a vertical
+scrollbar. Hide the track when `grid.max_offset() == 0`.
+
+Offer input only to active scroll regions, front to back.
 
 ```cpp
 bool App::intercept(rift::Event event) {
@@ -88,9 +145,13 @@ The optional hook runs before ordinary control dispatch. Returning true consumes
 the event and requests a new frame. The first six logical units distinguish a
 tap from a vertical drag. Once a drag owns the contact, releasing over a button
 cannot activate it. A positive `wheel_lines` value scrolls toward later rows.
-For controller navigation to a row that is outside the current display list,
-call `items_grid.reveal(index)` before painting and request its stable focus ID
-from `compose`. Save the logical scroll position if it should survive a reload.
+Use `rift::grid_neighbor(items_grid, index, event.kind)` for directional
+navigation. Arrows stop at row and column edges, including an incomplete last
+row. Next and Previous use reading order. An empty result lets the screen
+decide how to leave the grid. Skip unavailable records in the application.
+For an offscreen destination, call `items_grid.reveal(index)` before painting
+and request its stable focus ID from `compose`. Save the logical scroll
+position if it should survive a reload.
 
 ## World and UI
 
@@ -144,6 +205,13 @@ additional text infrastructure.
   handles menu, back and the number row (`slot1` through `slot9`, then `slot0`).
   Check the game's bindings before indexing a slot. Return false for any
   unbound or unavailable shortcut.
+* Optional `accelerator(char)` receives uppercase ASCII A through Z. An opted-in
+  project owns all letters, including B. Without the hook, the client routes B
+  to Menu. The SDL host rejects repeats, modified commands, shifted number keys
+  and key presses during active text input. Shift with a letter is supported.
+  Custom SDL hosts should check text entry first, then `sdl::accelerator`,
+  `sdl::shortcut` and `sdl::translate` in order. Stop at a recognized letter even
+  when the app leaves it unbound.
 * `advance(uint32_t ms)` and `animating() const` are optional. The default
   host caps one elapsed step at 100 ms and avoids repainting idle frames.
   Keep server-authoritative timing separate from presentation animation.

@@ -2,6 +2,7 @@
 #include "project.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <rift/collection.hpp>
 #include <rift/widgets.hpp>
 
 namespace project {
@@ -79,19 +80,14 @@ Error App::render(Viewport v) {
             const float t = remaining ? 1 - float(remaining) / duration : 0;
             const float f = t * t * (3 - 2 * t);
             island(ui, map, {a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f}, selected);
-            {
-                Clip clip(ui, grid.viewport);
-                const auto visible = grid.visible();
-                for (auto i = visible.first; i < visible.end; ++i) {
-                    widgets::button(ui, atlas::body, grid.cell(i), stops[i].id, stops[i].name, {},
-                                    !remaining, i == selected, Role::item);
-                }
-            }
+            visible_cells(ui, grid, [&](GridCell c) {
+                const auto& stop = stops[c.index];
+                widgets::button(ui, atlas::body, c.box, stop.id, stop.name, {}, !remaining,
+                                c.index == selected, Role::item);
+            });
             const auto rail = Rect{grid.viewport.right() + 6, grid.viewport.y, 4, grid.viewport.h};
             ui.fill(rail, rgb(0x203840));
-            const auto thumb = rail.h * rail.h / float(grid.max_offset() + rail.h);
-            const auto progress = grid.max_offset() > 0 ? float(grid.offset / grid.max_offset()) : 0.f;
-            ui.fill({rail.x, rail.y + progress * (rail.h - thumb), rail.w, thumb}, mint);
+            ui.fill(scroll_thumb(grid, rail), mint);
             widgets::ButtonStyle style;
             style.surface = rgb(0x146457);
             style.border = mint;
@@ -120,33 +116,19 @@ bool App::intercept(Event event) {
     if (ui.scroll(grid, event)) {
         return true;
     }
-    // Reveal a destination before requesting focus so the controller can reach
-    // rows that did not have any controls in the old viewport.
-    int delta = 0;
-    switch (event.kind) {
-    case EventKind::above:
-        delta = -int(grid.columns);
-        break;
-    case EventKind::below:
-        delta = int(grid.columns);
-        break;
-    case EventKind::previous:
-        delta = -1;
-        break;
-    case EventKind::next:
-        delta = 1;
-        break;
-    default:
+    // Leave horizontal movement to the spatial navigator.
+    if (event.kind == EventKind::left || event.kind == EventKind::right) {
         return false;
     }
     const auto focused = ui.focused();
-    for (int i = 0; i < int(count); ++i) {
-        if (focused.view() == stops[i].id && i + delta >= 0 && i + delta < int(count)) {
-            const uint32_t next = uint32_t(i + delta);
-            if (grid.reveal(next)) {
-                request_focus = stops[next].id;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (focused.view() == stops[i].id) {
+            const auto next = grid_neighbor(grid, i, event.kind);
+            if (next && grid.reveal(*next)) {
+                request_focus = stops[*next].id;
                 return true;
             }
+            break;
         }
     }
     return false;

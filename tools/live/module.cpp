@@ -24,6 +24,7 @@ const live::Api table{
     [](void* p, bool interrupted) { host::presented(game(p).app, interrupted); },
     [](void* p, Event event) { return game(p).input(event); },
     [](void* p, Shortcut k) { return game(p).shortcut(k); },
+    [](void* p, char letter) { return game(p).accelerator(letter); },
     [](void* p) { return game(p).animating(); },
     [](void* p, uint32_t ms) { game(p).advance(ms); },
     [](void* p, reload::State& state) { return reload::save(game(p).app, state); },

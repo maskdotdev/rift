@@ -157,6 +157,32 @@ def system_sdl():
     )
 
 
+def cache_values(cache: Path) -> dict[str, str]:
+    values = {}
+    for line in cache.read_text(encoding="utf-8", errors="replace").splitlines():
+        key, separator, value = line.partition("=")
+        if separator and not key.startswith(("#", "//")):
+            values[key.partition(":")[0]] = value
+    return values
+
+
+def changed_sdk(root: Path) -> bool:
+    """Only refresh a Ninja cache for this game's own Rift build."""
+    cache = root / "CMakeCache.txt"
+    if (not cache.is_file() or cache.is_symlink() or (root / "CMakeFiles").is_symlink()
+            or root.resolve() != root or not root.is_relative_to(PROJECT / "out")):
+        return False
+    values = cache_values(cache)
+    old = values.get("CMAKE_HOME_DIRECTORY")
+    return bool(
+        old and Path(old).is_absolute() and Path(old) != ROOT
+        and values.get("CMAKE_PROJECT_NAME") == "Rift"
+        and values.get("CMAKE_GENERATOR") == "Ninja"
+        and Path(values.get("CMAKE_CACHEFILE_DIR", "")) == root
+        and Path(values.get("RIFT_PROJECT_DIR", "")) == PROJECT
+    )
+
+
 def configure(name, settings, target=None, env=None):
     root = OUT / name
     if not shutil.which("cmake") or not shutil.which("ninja"):
@@ -174,6 +200,13 @@ def configure(name, settings, target=None, env=None):
         manifest(PROJECT)
         options["RIFT_PROJECT_DIR"] = PROJECT
     cmd = ["cmake", "-S", ROOT, "-B", root, "-G", "Ninja"]
+    if changed_sdk(root):
+        # CMake binds a build to its source checkout. Regenerate only the
+        # CMake metadata, keeping project data, exports and captures intact.
+        if "--fresh" not in subprocess.check_output(["cmake", "--help"], env=env, text=True):
+            raise Unavailable(f"Switching Rift checkouts in {root} requires CMake 3.24+ or a fresh build tree")
+        print(f"Rift checkout changed. Refreshing the CMake cache in {root}", file=sys.stderr)
+        cmd.append("--fresh")
     cmd.extend(f"-D{key}={value}" for key, value in options.items())
     run(cmd, env=env)
     cmd = ["cmake", "--build", root, "--parallel", JOBS]
@@ -573,6 +606,17 @@ def check_install(root):
         notice = dest / "share/licenses/Rift/LICENSE"
         if not notice.is_file() or notice.read_bytes() != (ROOT / "LICENSE").read_bytes():
             raise ValueError("installed SDK is missing the Rift license or has a different copy")
+        for name in ("tools/panel.ts", "docs/panels.md"):
+            asset = dest / "share/Rift" / name
+            if not asset.is_file() or asset.read_bytes() != (ROOT / name).read_bytes():
+                raise ValueError(f"installed SDK is missing {name} or has a different copy")
+        # Match the library's cached minimum even when the invoking shell
+        # has changed since its build. This affects only the test consumer.
+        platform_flags = []
+        if HOST == "macos":
+            minimum = cache_values(root / "CMakeCache.txt").get("CMAKE_OSX_DEPLOYMENT_TARGET")
+            if minimum:
+                platform_flags.append(f"-DCMAKE_OSX_DEPLOYMENT_TARGET={minimum}")
         run(
             [
                 "cmake",
@@ -584,6 +628,7 @@ def check_install(root):
                 "Ninja",
                 "-DCMAKE_BUILD_TYPE=Release",
                 f"-DCMAKE_PREFIX_PATH={dest}",
+                *platform_flags,
             ]
         )
         run(["cmake", "--build", target])

@@ -139,6 +139,14 @@ bool Runtime::handle(const SDL_Event& e) {
     if (pad_button && (!pad || e.gbutton.which != SDL_GetGamepadID(pad))) {
         return false;
     }
+    if (e.type == SDL_EVENT_KEY_DOWN && SDL_TextInputActive(window)) {
+        return false;
+    }
+    if (const char letter = rift::sdl::accelerator(e)) {
+        const bool acted = game.accelerator(letter);
+        dirty |= acted;
+        return acted;
+    }
     Shortcut shortcut{};
     if (rift::sdl::shortcut(e, shortcut)) {
         dirty = true;
@@ -351,6 +359,11 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
         rt->snapshot = argv[2];
     }
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifdef __EMSCRIPTEN__
+    // Request WebGL up front. Recreating the window for GLES leaves a 1px
+    // inline canvas size at high density, hiding the page's viewport sizing.
+    flags |= SDL_WINDOW_OPENGL;
+#endif
 #ifdef RIFT_LIVE
     if (!rt->control.start(rt->game)) {
         return error();

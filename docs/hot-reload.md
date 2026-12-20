@@ -13,6 +13,10 @@ These images came from one simultaneous reload. The name changed from
 Oathkeeper to Riftkeeper. The two games kept different health and energy
 values because the test played different actions before the edit.
 
+The native host and development module must use the same SDK. Restart the
+development process after a host protocol change, such as adding the letter
+accelerator callback. Application state has its own schema version.
+
 ## Launch
 
 Run each command in its own terminal from the Rift checkout. Use the same
@@ -58,8 +62,9 @@ inside a browser preview. Both return an `ok` flag.
    On the web, rebuild the preloaded resources and WebAssembly package.
 3. Prepare a new instance next to the running game. Save the live model and
    validate it in the candidate. Rebuild the layout for the current viewport.
-   Restore controller focus by stable ID when the destination remains actionable.
-   Pointer capture and stale input never cross the handoff.
+   Save a stable focus ID and `ui.navigation()` if the UI should restore focus.
+   Pass the ID and the corresponding `FocusMode` to `compose`. Use `quiet` for
+   touch or pointer input. Pointer capture and stale input never cross the handoff.
 4. The native host loads fresh textures and submits candidate geometry to the
    back buffer before switching. The browser waits for a hidden frame to draw,
    transfers state synchronously, then reveals it and removes the old instance.

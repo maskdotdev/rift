@@ -26,6 +26,9 @@ class Presenter final {
 };
 
 [[nodiscard]] bool sample(SDL_Gamepad* pad, Stick& stick, uint64_t now_ms, Event& out);
+// A–Z or zero. Check first when the client supports letters. A recognized
+// letter consumes the event even if unbound, so B cannot also trigger Menu.
+[[nodiscard]] char accelerator(const SDL_Event& raw);
 [[nodiscard]] bool shortcut(const SDL_Event& raw, Shortcut& out);
 
 // Translate device events to logical UI events. Window sizes are in SDL

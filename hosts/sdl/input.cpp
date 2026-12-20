@@ -2,8 +2,11 @@
 
 namespace rift::sdl {
 namespace {
+bool plain_press(const SDL_KeyboardEvent& key) {
+    return !key.repeat && !(key.mod & (SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_GUI | SDL_KMOD_MODE));
+}
 bool keyboard(const SDL_KeyboardEvent& key, EventKind& kind) {
-    if (key.repeat) {
+    if (!plain_press(key)) {
         return false;
     }
     switch (key.key) {
@@ -69,8 +72,12 @@ bool sample(SDL_Gamepad* pad, Stick& stick, uint64_t now_ms, Event& out) {
                         SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY), now_ms, out);
 }
 
+char accelerator(const SDL_Event& raw) {
+    return raw.type == SDL_EVENT_KEY_DOWN && plain_press(raw.key) ? key_letter(raw.key.key) : '\0';
+}
+
 bool shortcut(const SDL_Event& raw, Shortcut& out) {
-    const bool key = raw.type == SDL_EVENT_KEY_DOWN && !raw.key.repeat;
+    const bool key = raw.type == SDL_EVENT_KEY_DOWN && plain_press(raw.key);
     const bool pad = raw.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
     if ((key && (raw.key.key == SDLK_ESCAPE || raw.key.key == SDLK_AC_BACK)) ||
         (pad && raw.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
@@ -79,7 +86,7 @@ bool shortcut(const SDL_Event& raw, Shortcut& out) {
                (pad && raw.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)) {
         out = Shortcut::menu;
     } else {
-        return key && digit_shortcut(raw.key.key, out);
+        return key && !(raw.key.mod & SDL_KMOD_SHIFT) && digit_shortcut(raw.key.key, out);
     }
     return true;
 }

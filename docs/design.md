@@ -29,6 +29,13 @@ Direct pointers can use an exposed edge. A press is revoked if another control
 covers its starting point, even if the overlay disappears before release.
 For a modal, omit background controls or cover them with an input blocker.
 
+The white image passed to `Ui::begin` must sample opaque white. It belongs
+to the published frame along with the quads. GPU hosts batch these samples
+with adjacent sprites. SDL software rendering can overflow its texture
+coordinate calculation on a large triangle. The presenter draws affected
+white samples as untextured color in place, preserving clips and paint order.
+This fallback applies only to the declared white image.
+
 ## Capacity and cost
 
 Keep the UI and scene in persistent host storage. Placing the UI on a small
@@ -45,6 +52,7 @@ scratch. The agent serializer uses caller-owned memory only when requested.
 | Texture pages in addition to page zero | 64 |
 | Sprites in a scene | 4,096 |
 | Tracks in one split | 64 |
+| [Panel](panels.md) cells / pages / Boolean facts | 24 / 4 / 4 |
 | Grid records | 1,000,000 |
 | Bytes per control ID / label | 47 / 127 |
 | Bytes per label or paragraph input | 2,048 |

@@ -132,7 +132,7 @@ void Ui::reconcile() {
         }
     }
 }
-bool Ui::focus(std::string_view key) {
+bool Ui::focus(std::string_view key, FocusMode mode) {
     if (recording_ || error_ != Error::ok) {
         return false;
     }
@@ -142,7 +142,7 @@ bool Ui::focus(std::string_view key) {
         return false;
     }
     cancel();
-    navigation_ = true;
+    navigation_ = mode == FocusMode::navigation;
     focus_ = target->name;
     return true;
 }

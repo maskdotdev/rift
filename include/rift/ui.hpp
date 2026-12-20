@@ -114,6 +114,7 @@ struct View {
     std::span<const Control> controls;
     uint64_t revision;
     uint32_t culled;
+    Image white{}; // Opaque white sample used for solid geometry in this frame.
     const Control* find(std::string_view name) const;
     const Control* hit(Point p) const;
     // A semantic or controller action must be reachable at the clipped center.
@@ -138,6 +139,9 @@ struct View {
         return hit(p) == &c;
     }
 };
+
+// Quiet focus restores a semantic target without showing a navigation ring.
+enum class FocusMode : uint8_t { navigation, quiet };
 
 enum class EventKind : uint8_t {
     move,
@@ -202,7 +206,7 @@ class Ui final {
     // Offer active grids the event before dispatch(). Stop on true and repaint.
     [[nodiscard]] bool scroll(Grid& grid, Event event);
     [[nodiscard]] Intent dispatch(Event event);
-    bool focus(std::string_view name);
+    bool focus(std::string_view name, FocusMode mode = FocusMode::navigation);
     void cancel();
     Name focused() const { return focus_; }
     Name captured() const { return capture_; }
@@ -215,6 +219,7 @@ class Ui final {
     static constexpr size_t name_table_size = control_limit * 2;
     struct Bank {
         Rect bounds{};
+        Image white{};
         std::array<Quad, quad_limit> quads;
         std::array<Batch, batch_limit> batches;
         std::array<Control, control_limit> controls;
@@ -269,7 +274,6 @@ class Ui final {
     Error error_ = Error::ok;
     bool recording_ = false;
     bool ok_recording_ = false;
-    Image white_{};
     Name focus_{}, capture_{}, hover_{};
     Point pointer_position_{}, press_position_{};
     Rect drag_area_{};
@@ -330,7 +334,7 @@ RIFT_ALWAYS_INLINE void Ui::fill(Rect area, Color color) {
         ++back_->culled;
         return;
     }
-    emit_rect(x, y, right, base, white_.uv, color, color, white_.page);
+    emit_rect(x, y, right, base, back_->white.uv, color, color, back_->white.page);
 }
 
 RIFT_ALWAYS_INLINE void Ui::gradient(Rect area, Color top, Color bottom) {
@@ -345,7 +349,7 @@ RIFT_ALWAYS_INLINE void Ui::gradient(Rect area, Color top, Color bottom) {
         ++back_->culled;
         return;
     }
-    emit_rect(x, y, right, base, white_.uv, top, bottom, white_.page);
+    emit_rect(x, y, right, base, back_->white.uv, top, bottom, back_->white.page);
 }
 
 RIFT_ALWAYS_INLINE void Ui::image(Rect area, Image source, Color tint) {
@@ -389,7 +393,7 @@ RIFT_ALWAYS_INLINE void Ui::polygon(std::array<Point, 4> p, Color top, Color bot
         ++back_->culled;
         return;
     }
-    emit_quad(p, white_.uv, top, bottom, white_.page);
+    emit_quad(p, back_->white.uv, top, bottom, back_->white.page);
 }
 
 RIFT_ALWAYS_INLINE void Ui::line(Point a, Point b, float width, Color color) {
@@ -423,7 +427,7 @@ RIFT_ALWAYS_INLINE void Ui::line(Point a, Point b, float width, Color color) {
         return;
     }
     emit_quad({{{a.x - x, a.y - y}, {b.x - x, b.y - y}, {b.x + x, b.y + y}, {a.x + x, a.y + y}}},
-              white_.uv, color, color, white_.page);
+              back_->white.uv, color, color, back_->white.page);
 }
 
 // RAII for successful and rejected scopes alike. Nonmovable to keep nesting local.

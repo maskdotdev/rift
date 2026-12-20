@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <rift/shortcuts.hpp>
 
 namespace ruins {
 using namespace rift;
@@ -210,26 +211,17 @@ void App::intent(Name name) {
     }
 }
 bool App::shortcut(std::string_view key) {
-    if (!ui.focus(key)) {
-        return false;
-    }
-    const auto action = ui.dispatch({EventKind::accept});
-    if (action) {
-        intent(action.target);
-    }
-    return bool(action);
+    return activate(*this, key, ContactPolicy::cancel);
 }
 bool App::shortcut(Shortcut key) {
-    if (key == Shortcut::back) {
-        return back();
-    }
-    if (key == Shortcut::menu) {
-        return model.page == Page::pack ? back() : shortcut("pack.open");
-    }
-    if (key < Shortcut::slot1 || key > Shortcut::slot5) {
-        return false;
-    }
-    return shortcut(slot_keys[size_t(key) - size_t(Shortcut::slot1)]);
+    static constexpr auto field = [] {
+        Shortcuts keys{.menu = "pack.open"};
+        static_assert(std::size(slot_keys) <= shortcut_digits);
+        std::copy_n(slot_keys, std::size(slot_keys), keys.digits.begin());
+        return keys;
+    }();
+    static constexpr Shortcuts pack{.back = "pack.close", .menu = "pack.close"};
+    return route_shortcut(*this, key, model.page == Page::pack ? pack : field, ContactPolicy::cancel);
 }
 bool App::expect(std::string_view property, std::string_view value) const {
     if (property == "page") {
