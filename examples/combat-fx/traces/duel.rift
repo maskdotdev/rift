@@ -1,0 +1,74 @@
+expect selected fx.slash
+expect selected tour.toggle
+tap duel.replay
+expect time 0
+wait 235
+expect phase rest
+wait 1
+expect phase gather
+wait 123
+expect phase gather
+wait 1
+expect phase impact
+wait 130
+expect phase decay
+key 2
+expect selected fx.impact
+expect time 0
+wait 360
+expect phase impact
+key 3
+expect selected fx.critical
+tap time.contact
+expect time 360
+expect selected time.pause
+wait 420
+expect time 360
+key 9
+expect time 376
+key 8
+tap time.slow
+wait 19
+expect time 380
+wait 1
+expect time 381
+key 4
+expect selected fx.block
+tap time.slow
+wait 360
+expect phase impact
+tap view.mirror
+expect selected view.mirror
+key 5
+expect selected fx.dodge
+key 6
+expect selected fx.heal
+key 7
+expect selected fx.miss
+wait 1680
+expect selected fx.miss
+tap tour.toggle
+wait 1680
+expect selected fx.slash
+tap view.toggle
+key cancel
+expect cinema 1
+tap view.toggle
+expect cinema 0
+# A manual step over the end of a move must follow the same tour as playback.
+tap duel.replay
+wait 1679
+tap time.step
+expect time 15
+expect selected fx.impact
+expect selected time.pause
+tap time.slow
+tap duel.replay
+wait 6719
+expect time 1679
+key 9
+expect time 15
+expect selected fx.critical
+key 8
+wait 1
+expect time 16

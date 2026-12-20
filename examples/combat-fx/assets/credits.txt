@@ -1,0 +1,5 @@
+Red Pass
+Original pixel artwork, characters, lettering and iconography for the Rift
+combat example. Rebuild the atlas from tools/combat-fx. The procedural
+combat sampler is separate from this artwork and requires no texture.
+SDL is distributed under the terms in SDL3-license.txt.

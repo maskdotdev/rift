@@ -4,9 +4,13 @@
 
 namespace rift {
 
+// Set nearest on a pixel-art atlas whose texels should stay distinct.
+enum class TextureFilter : uint8_t { linear, nearest };
+
 struct TexturePage {
     const char* filename;
     int width, height;
+    TextureFilter filter = TextureFilter::linear;
 };
 
 // Keep the keyboard's left-to-right order. Applications choose which slots to handle.

@@ -5,6 +5,9 @@ repository root with `./rift play --project examples/pixel-fx`. Press 1–3 to
 cast, 4 to pause and 5 to step. Tap a timeline segment for a held pose.
 The [example guide](../examples/pixel-fx/README.md) covers the other controls.
 
+For melee hits, blocks, evasions and healing, see the optional
+[Combat FX pack](combat-fx.md). Both samplers return the same layered marks.
+
 ![Three Spellwell casts at the same scale](evidence/pixel-fx/court.webp)
 
 ## Use it in another project

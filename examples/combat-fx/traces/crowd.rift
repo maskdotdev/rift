@@ -1,0 +1,36 @@
+size 390x844
+expect actionable fx.slash
+expect actionable fx.miss
+expect actionable load.next
+tap fx.critical
+tap time.contact
+expect dropped 0
+tap load.next
+expect load 16
+expect dropped 0
+tap load.next
+expect load 64
+expect dropped 1280
+size 844x390
+expect actionable time.step
+expect actionable tour.toggle
+expect actionable view.mirror
+tap time.step
+expect dropped 1280
+size 760x560
+down fx.slash
+move fx.impact
+up fx.impact
+expect selected fx.critical
+down fx.block
+key cancel
+expect selected fx.critical
+key 0
+expect load 1
+expect dropped 0
+key 6
+expect selected fx.heal
+expect phase impact
+key 8
+wait 900
+expect phase rest

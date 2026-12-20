@@ -73,6 +73,13 @@ Build a [single offline page](docs/performance-lab.md#open-it-offline) with
 [record a 36-second tour](docs/performance-lab.md#record-a-tour) using
 `./rift lab --record out/lab.mp4`.
 
+## Pixel effects
+
+Run `./rift play --project examples/combat-fx` for **Red Pass**. Freeze a hit,
+change its colors or trigger 64 at once. The [Combat FX pack](docs/combat-fx.md)
+can also feed a C++20 or JavaScript renderer without the example or SDL.
+For fire, lightning and portals, see [Spellwell](docs/pixel-fx.md).
+
 ## Make a game
 
 ```sh

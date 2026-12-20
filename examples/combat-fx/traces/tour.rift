@@ -1,0 +1,25 @@
+tap duel.replay
+expect selected tour.toggle
+wait 1680
+expect selected fx.impact
+wait 1680
+expect selected fx.critical
+wait 1680
+expect selected fx.block
+wait 1680
+expect selected fx.dodge
+wait 1680
+expect selected fx.heal
+wait 1680
+expect selected fx.miss
+wait 1680
+expect selected fx.slash
+tap fx.critical
+tap palette.next
+expect palette 1
+tap view.mirror
+tap time.slow
+tap view.toggle
+wait 3960
+expect time 990
+expect cinema 1

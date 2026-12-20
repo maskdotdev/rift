@@ -46,7 +46,8 @@ class Textures final {
         for (size_t i = 0; i < pages.size(); ++i) {
             const auto& spec = pages[i];
             if (!spec.filename || !spec.filename[0] || spec.width < 1 || spec.height < 1 ||
-                spec.width > 16384 || spec.height > 16384) {
+                spec.width > 16384 || spec.height > 16384 ||
+                (spec.filter != TextureFilter::linear && spec.filter != TextureFilter::nearest)) {
                 return SDL_SetError("invalid Rift texture specification");
             }
             char path[2048];
@@ -66,8 +67,10 @@ class Textures final {
             auto& page = textures_[i];
             page = SDL_CreateTextureFromSurface(renderer, image);
             SDL_DestroySurface(image);
+            const auto filter = spec.filter == TextureFilter::nearest ? SDL_SCALEMODE_NEAREST
+                                                                      : SDL_SCALEMODE_LINEAR;
             if (!page || !SDL_SetTextureBlendMode(page, SDL_BLENDMODE_BLEND) ||
-                !SDL_SetTextureScaleMode(page, SDL_SCALEMODE_LINEAR)) {
+                !SDL_SetTextureScaleMode(page, filter)) {
                 return false;
             }
         }

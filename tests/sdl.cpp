@@ -213,6 +213,19 @@ void pixels() {
     CHECK(atlas.pages().empty());
     const std::array right_size{TexturePage{"rift_sdl_contract.png", 97, 97}};
     CHECK(atlas.load(sw, "", right_size));
+    SDL_ScaleMode mode{};
+    CHECK(SDL_GetTextureScaleMode(atlas.pages()[0], &mode) && mode == SDL_SCALEMODE_LINEAR);
+    const std::array mixed{right_size[0],
+                           TexturePage{"rift_sdl_contract.png", 97, 97, TextureFilter::nearest}};
+    CHECK(atlas.load(sw, "", mixed));
+    CHECK(SDL_GetTextureScaleMode(atlas.pages()[0], &mode) && mode == SDL_SCALEMODE_LINEAR);
+    CHECK(SDL_GetTextureScaleMode(atlas.pages()[1], &mode) && mode == SDL_SCALEMODE_NEAREST);
+    const auto* nearest = atlas.pages()[1];
+    auto malformed = mixed;
+    malformed[1].filter = static_cast<TextureFilter>(255);
+    CHECK(!atlas.load(sw, "", malformed));
+    CHECK(atlas.pages().size() == 2 && atlas.pages()[1] == nearest);
+    CHECK(atlas.load(sw, "", right_size));
     const auto* texture_before = atlas.pages()[0];
     CHECK(!atlas.load(sw, "", wrong_size));
     CHECK(atlas.pages().size() == 1 && atlas.pages()[0] == texture_before);

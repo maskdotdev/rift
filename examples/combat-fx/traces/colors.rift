@@ -1,0 +1,26 @@
+size 390x844
+tap fx.critical
+tap time.contact
+expect time 360
+expect palette 0
+tap palette.next
+expect palette 1
+expect time 360
+tap view.mirror
+tap fx.heal
+expect palette 1
+expect phase impact
+tap palette.next
+tap palette.next
+tap palette.next
+tap palette.next
+expect palette 5
+tap palette.next
+expect palette 0
+size 844x390
+expect actionable palette.next
+tap load.next
+tap load.next
+tap palette.next
+expect palette 1
+expect load 64

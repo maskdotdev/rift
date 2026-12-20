@@ -5,7 +5,7 @@
 #include <rift/reload.hpp>
 
 namespace rift::live {
-inline constexpr uint32_t protocol = 4;
+inline constexpr uint32_t protocol = 5; // TexturePage includes the filtering mode.
 struct Api {
     uint32_t version;
     size_t size, ui_bytes, state_bytes;

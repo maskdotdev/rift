@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "host": "headless",
+  "same_process": true,
+  "trace": [
+    "size 390x844",
+    "tap fx.critical",
+    "wait 412",
+    "tap palette.next",
+    "tap view.mirror",
+    "tap load.next",
+    "tap load.next",
+    "key 8",
+    "key 9"
+  ],
+  "held": {
+    "schema": 1,
+    "effect": "fx.critical",
+    "time_ms": 428,
+    "phase": "impact",
+    "palette": "JADE",
+    "instances": 64,
+    "marks": 3520,
+    "particles": 512,
+    "dropped": 1280,
+    "omitted": false,
+    "paused": true,
+    "tour": false,
+    "slow": false,
+    "mirror": true,
+    "cinema": false
+  },
+  "replay_and_restored_sha256": "75d19a848f223adee71f402784ae5f19520e6e82adf8e0a440797a8999d6ba91",
+  "edited_and_retained_sha256": "1ec3a20b38ded9e812e65b53344abdd4655a1507f66b80752b76aca444bf2968",
+  "focus_preserved": true,
+  "capture_cancelled": true,
+  "events": [
+    {
+      "event": "reloaded",
+      "attempt": 2,
+      "active": 2,
+      "reason": ""
+    },
+    {
+      "event": "rejected",
+      "attempt": 3,
+      "active": 2,
+      "reason": "state"
+    },
+    {
+      "event": "reloaded",
+      "attempt": 4,
+      "active": 4,
+      "reason": ""
+    },
+    {
+      "event": "reloaded",
+      "attempt": 5,
+      "active": 5,
+      "reason": ""
+    }
+  ]
+}
