@@ -110,9 +110,9 @@ if(RIFT_TESTS)
   # rejects each fault before the second one trusts it with the real docs.
   find_package(Python3 3.10 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND AND RIFT_ROOT)
-    set(rift_docs_cxx "${CMAKE_CXX_COMPILER}")
+    set(rift_docs_cxx "\"${CMAKE_CXX_COMPILER}\"")
     if(CMAKE_OSX_SYSROOT)
-      string(APPEND rift_docs_cxx " -isysroot ${CMAKE_OSX_SYSROOT}")
+      string(APPEND rift_docs_cxx " -isysroot \"${CMAKE_OSX_SYSROOT}\"")
     endif()
     add_test(NAME docs_checker COMMAND Python3::Interpreter tests/docs.py
              WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")

@@ -120,7 +120,8 @@ def snippets():
     assert "invalid JSON" in text, text
     assert "a.md:33:" not in text, text  # A leading include is hoisted to file scope.
     assert "a.md:39: C++ snippet does not compile" in text, text
-    assert "docs/a.md:42:" in text and "no_such_call" in text, text  # Errors cite Markdown lines.
+    assert "docs/a.md:42:" in text or "docs/a.md(42)" in text, text  # GCC/Clang or MSVC.
+    assert "no_such_call" in text, text
     assert len(errors) == 5, errors
 
 

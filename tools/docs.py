@@ -607,7 +607,7 @@ def excerpt(block: list[str], lines: list[str]) -> bool:
 def snippet_source(block: Block, where: str) -> str:
     code = block.code
     name = block.snippet
-    file = where.split(":")[0]
+    file = where.rsplit(":", 1)[0]  # Preserve Windows drive letters.
     if name == "skip" or block.source is not None:
         return ""
     if name is None:
@@ -651,15 +651,40 @@ def compile_snippets(docs: dict[Path, Document], cxx: list[str], jobs: int = 8) 
     if not units:
         return errors
 
+    compiler = Path(cxx[0])
+    msvc = compiler.stem.lower() in {"cl", "clang-cl"}
+    if msvc:
+        flags = ["/nologo", "/Zs", "/std:c++20", "/permissive-", "/utf-8"]
+    else:
+        flags = ["-std=c++20", "-fsyntax-only", "-Wall", "-Wno-unused"]
+    env = None
+    if msvc and sys.platform == "win32" and not os.environ.get("INCLUDE"):
+        # Visual Studio's CMake generator finds cl.exe even outside a
+        # developer shell. Obtain its matching SDK include path once.
+        for parent in compiler.parents:
+            if parent.name.lower() != "vc":
+                continue
+            setup = parent / "Auxiliary/Build/vcvars64.bat"
+            if setup.is_file():
+                output = subprocess.check_output(
+                    ["cmd.exe", "/d", "/c", "call", str(setup), ">nul", "&&", "set", "INCLUDE"],
+                    text=True,
+                )
+                include = next(
+                    s.split("=", 1)[1] for s in output.splitlines() if s.upper().startswith("INCLUDE=")
+                )
+                env = dict(os.environ, INCLUDE=include)
+                break
+
     def build(unit):
         where, source = unit
-        with tempfile.NamedTemporaryFile("w", suffix=".cpp", delete=False) as f:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".cpp", delete=False) as f:
             f.write(source)
             name = f.name
         try:
             result = subprocess.run(
-                [*cxx, "-std=c++20", "-fsyntax-only", "-Wall", "-Wno-unused",
-                 f"-I{ROOT / 'include'}", f"-I{SNIPPETS}", name],
+                [*cxx, *flags, f"-I{ROOT / 'include'}", f"-I{SNIPPETS}", name],
+                env=env,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -668,7 +693,7 @@ def compile_snippets(docs: dict[Path, Document], cxx: list[str], jobs: int = 8) 
         finally:
             os.unlink(name)
         if result.returncode:
-            detail = "\n".join(result.stderr.strip().split("\n")[:12])
+            detail = "\n".join((result.stderr + result.stdout).strip().splitlines()[:12])
             return f"{where}: C++ snippet does not compile\n{detail}"
         return None
 

@@ -62,10 +62,10 @@ Viewport viewport(int w, int h, Insets edges, float) {
 }
 
 Error App::render(Viewport v) {
-    const Point c = v.safe.center();
+    const Point center = v.safe.center();
     const bool wide = v.safe.w >= v.safe.h * 1.35f;
-    const Point map = wide ? Point{c.x - 206, c.y + 38} : Point{c.x, c.y - 71};
-    const Point menu = wide ? Point{c.x + 206, c.y - 16} : Point{c.x, c.y + 110};
+    const Point map = wide ? Point{center.x - 206, center.y + 38} : Point{center.x, center.y - 71};
+    const Point menu = wide ? Point{center.x + 206, center.y - 16} : Point{center.x, center.y + 110};
     grid = destinations({menu.x - 5, menu.y}, grid.offset);
     const auto result = compose(
         ui, v, 1, atlas::white,
