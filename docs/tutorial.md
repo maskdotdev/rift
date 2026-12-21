@@ -1,9 +1,35 @@
 # Build your first game
 
-This tutorial makes Waystone, a small travel menu on an isometric island.
-You play it with a pointer, a keyboard and a controller. You change a rule
-while it runs. Then a replayed trace proves the new rule and catches the
-next regression.
+Build Waystone, a travel game on an island. Click the highlighted words
+to play. Choose **Reef** and press **Travel**. A beacon lights up as you
+cross the island in 750 ms. Pause **halfway** to inspect the fire.
+Press **Rewind** to send both the marker and the flames back in time.
+
+## Rewind a spell
+
+Cast **Fire** at this heading. Stop at **318 ms** to see it hit or
+**601 ms** to see the flames rise. Tap another word in this paragraph
+to break the line. Press **Rewind** to watch the letters fly home.
+
+Turn the clock or drag the timeline. Watch the age change in the call
+to `lib::cast`. The beacon and the burning letters use the same spell,
+Inferno. Give it the same age and seed again and you get the same marks.
+The guide also uses the age to place each letter.
+
+```cpp
+#include <rift/fx/elemental.hpp>
+
+namespace lib = rift::fx::library;
+
+auto fire(std::span<rift::fx::Mark, lib::compact_marks> marks, uint32_t age_ms) {
+    auto cue = lib::cast(lib::Kind::inferno, age_ms, 42);
+    return lib::elemental::sample(marks, cue);
+}
+```
+
+The buffer holds 144 marks. The [FX guide](fx-library.md#render-within-a-fixed-budget)
+shows how to draw them. You'll [add the beacon](#light-the-destination)
+to the starter once you have the island running.
 
 You need the tools from [Start here](../README.md#start-here). Run every
 command from the Rift checkout.
@@ -48,8 +74,9 @@ visible_cells(ui, grid, [&](GridCell c) {
 ```
 
 Each button has a stable ID such as `waypoint.6` and a label that says what
-it does, such as Reef. Traces, agents and screen readers find controls by
-these IDs, so keep them unique and never reuse one for a different purpose.
+it does, such as Reef. Traces and agents use the ID. The browser exposes the
+label to screen readers. Keep IDs unique and stable, and check the
+[accessibility guide](accessibility.md) for platform support.
 
 The Travel button is disabled while the marker moves or when you are already
 at the selected stop:
@@ -97,6 +124,56 @@ void App::advance(uint32_t ms) {
     }
 }
 ```
+
+## Light the destination
+
+Add the fire from the [playable map](#build-your-first-game) to your game.
+The map uses one clock for the journey and the beacon. Halfway through
+a 750 ms trip, the marker has traveled for 375 ms. Inferno lasts 1380 ms,
+so its halfway frame is 690 ms. Shorten the trip and the spell speeds up
+with it.
+
+Save this as `beacon.hpp` beside `app.cpp`. This is the function that
+draws the fire in the guide.
+
+<!-- from: site/reader/beacon.hpp -->
+```cpp
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <rift/fx/draw.hpp>
+#include <rift/fx/elemental.hpp>
+
+namespace waystone {
+inline void beacon(rift::Ui& ui, rift::Point target, float t, float scale) {
+    namespace lib = rift::fx::library;
+    constexpr auto fire = lib::Kind::inferno;
+    constexpr auto end = lib::lookup(fire)->time.end_ms;
+    std::array<rift::fx::Mark, lib::compact_marks> marks;
+    const auto cue = lib::cast(fire, uint32_t(t * end), 42);
+    const auto frame = lib::elemental::sample(marks, cue);
+    const int px = std::max(1, int(std::round(scale * .75f)));
+    rift::fx::draw(ui, frame.marks, {target, px, scale});
+}
+} // namespace waystone
+```
+
+Add `#include "beacon.hpp"` at the top of `app.cpp`. Inside `App::render`,
+add these lines just after the call to `island`. The variable `b` holds the
+destination tile. The same projection as the island puts the fire on it.
+
+<!-- snippet: waystone -->
+```cpp
+if (remaining) {
+    const Isometric tiles{{map.x, map.y - 79}, 52, 26};
+    waystone::beacon(ui, tiles.project(b), t, v.scale);
+}
+```
+
+Run `./rift play --project ../waystone` again and travel to Reef.
+The beacon burns out on arrival. The guide's Rewind control runs the
+same calculation with decreasing values of `t`.
 
 ## Script a player
 
@@ -160,6 +237,9 @@ Make travel faster. In `app.cpp`, change this line from 750 to 400 and save:
 ```cpp
 constexpr uint32_t duration = 750;
 ```
+
+Try the change in the guide. Set the duration to 400 and press **Run check**.
+The trace waits too long. Change `wait 749` to `wait 399`, then run it again.
 
 The next journey takes 400 ms. `App::save` and `App::restore` carry the
 state across the rebuild, and `restore` rejects values the new code cannot

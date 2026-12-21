@@ -12,6 +12,7 @@ const buttons = [6, 7, -1, -1, 5, 4, -1, -1, -1, -1, -1, -1, 2, 3, 0, 1];
 // Documentation pages share this script. Their HTML is the page itself, for
 // readers without WebGL and for assistive technology, and Rift draws it.
 const reading = $("intro").classList.contains("reader");
+const reader = reading ? await import("./reader.mjs") : null;
 let phase = "loading";
 let engine;
 function inspect() {
@@ -42,6 +43,13 @@ function fail(error) {
         ? "The interactive reader couldn’t start, so this is the plain page."
         : "The lab couldn’t start. Check WebGL 2 and WebAssembly, then reload.";
     $("status").hidden = false;
+    if (reading) {
+        $("article").hidden = $("chapters").hidden = $("lab").hidden = $("github").hidden = false;
+        $("docs.menu").hidden = $("docs.search").hidden = $("docs.text").hidden = true;
+        reader.hideExamples();
+        for (const table of $("article").querySelectorAll(".table")) table.tabIndex = 0;
+        for (const node of $("intro").querySelectorAll("button[id^='docs.copy.']")) node.hidden = true;
+    }
     console.error(error);
 }
 
@@ -59,7 +67,12 @@ async function bytes(url) {
 // Heading ordinals count every heading in the article, in order, as the page data does.
 function headingFor(hash, article) {
     if (!hash || hash === "#") return -1;
-    const id = decodeURIComponent(hash.slice(1));
+    let id;
+    try {
+        id = decodeURIComponent(hash.slice(1));
+    } catch {
+        return -1;
+    }
     return [...article.querySelectorAll("h1, h2, h3, h4, h5, h6")].findIndex((h) => h.id === id);
 }
 
@@ -76,7 +89,48 @@ async function texture(filename, priority = "auto") {
     }
 }
 
+let copyRequest = 0;
+let clearCopy;
+async function copyCode(k, copied) {
+    const request = ++copyRequest;
+    const example = k === -2 ? "demo" : k === -3 ? "lesson" : "";
+    const code = $(example ? example + ".sample" : "docs.code." + k);
+    const button = $(example ? example + ".copy" : "docs.copy." + k);
+    if (!code || !button) return;
+    clearCopy?.();
+    const source = code.textContent;
+    try {
+        await navigator.clipboard.writeText(source);
+    } catch {
+        if (!button.isConnected || request !== copyRequest) return;
+        const dialog = $("manual");
+        const field = $("source");
+        field.value = source;
+        dialog.showModal();
+        field.focus();
+        field.select();
+        return;
+    }
+    if (!button.isConnected || request !== copyRequest || source !== code.textContent) return;
+    button.textContent = "Copied";
+    $("summary").textContent = "Code copied.";
+    copied?.(k);
+    const timer = setTimeout(() => clearCopy?.(), 1600);
+    clearCopy = () => {
+        clearTimeout(timer);
+        clearCopy = undefined;
+        if (!button.isConnected) return;
+        button.textContent = k === -3 ? "Copy spell code" : example ? "Copy C++ sample" : "Copy code";
+        copied?.(-1);
+    };
+}
+
 async function start() {
+    if (reader?.textOnly) {
+        reader.plain(copyCode);
+        phase = "text";
+        return;
+    }
     if (!reading) $("status").textContent = "Opening the lab…";
     const gl = canvas.getContext("webgl2", {
         alpha: false,
@@ -91,19 +145,21 @@ async function start() {
         fail("WebGL context lost");
     });
     canvas.addEventListener("webglcontextrestored", () => location.reload());
-    const [module, uploads, first] = await Promise.all([
+    const [module, uploads, first, art] = await Promise.all([
         createEngine(),
         reading
-            ? texture("reader.webp", "high").then((image) => [[image, 0, 0, 2048, 512]])
+            ? texture("reader.webp", "high").then((image) => [[image, 0, 0, 2048, 1536]])
             : Promise.all([texture("type.webp"), texture("masks.webp")]).then(([type, masks]) => [
                   [type, 0, 0, 2048, 256],
                   [masks, 1024, 256, 1024, 256],
               ]),
         reading ? bytes(pageData(document)) : null,
+        reading ? texture("starfall.webp", "high") : null,
     ]);
     engine = module;
     if (phase === "failed") return;
-    const gpu = presenter(gl, engine, uploads);
+    const gpu = presenter(gl, engine, uploads, reading);
+    if (art) gpu.page(3, art, true);
     let items = "cold",
         dismiss = 0;
     const inVault = () => routes[engine._current_page()] === "#vault";
@@ -146,7 +202,8 @@ async function start() {
             }
             loadItems("low");
         }
-        if (window.requestIdleCallback) window.requestIdleCallback(preload);
+        // A software WebGL renderer can occupy every idle deadline.
+        if (window.requestIdleCallback) window.requestIdleCallback(preload, { timeout: 2500 });
         else setTimeout(preload, 500);
     }
     // Keep the previous frame and URL until the inventory is ready to draw.
@@ -161,14 +218,19 @@ async function start() {
     }
     let pending = 0,
         last = 0,
+        displayScale = 0,
         density = 1,
         resize = true,
         refresh = true;
+    let resolution;
     let page = 0,
         pad = null,
         held = -1;
     let activePointer = null;
+    let followFocus = false;
     const limits = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const docs = reader?.connect({ engine, gpu, inspect, schedule, interrupt, semantic, open, copy,
+        update: () => { refresh = true; schedule(); } });
 
     function schedule() {
         if (!pending && !document.hidden && phase !== "failed") pending = requestAnimationFrame(tick);
@@ -184,13 +246,21 @@ async function start() {
         const w = canvas.clientWidth,
             h = canvas.clientHeight;
         if (!w || !h) return false;
-        // Bound fill cost on very dense or exceptionally large screens.
+        displayScale = devicePixelRatio;
+        if (reading) {
+            // A move between monitors can leave the CSS dimensions unchanged.
+            resolution?.removeEventListener("change", resized);
+            resolution = matchMedia(`(resolution: ${displayScale}dppx)`);
+            resolution.addEventListener("change", resized);
+        }
+        // The reader should draw each stem at display resolution, including
+        // on a 5K monitor or 3x phone. The lab keeps its original fill budget.
         density = Math.min(
-            devicePixelRatio,
-            2,
+            displayScale,
+            reading ? 3 : 2,
             limits[0] / w,
             limits[1] / h,
-            Math.sqrt(4194304 / (w * h)),
+            Math.sqrt((reading ? 16777216 : 4194304) / (w * h)),
         );
         canvas.width = Math.max(1, Math.round(w * density));
         canvas.height = Math.max(1, Math.round(h * density));
@@ -227,22 +297,22 @@ async function start() {
     }
     function synchronize() {
         const s = inspect();
-        const title = reading
-            ? document.title
-            : s.page === "home"
+        refresh = false;
+        if (reading) {
+            docs.sync(s, followFocus);
+            followFocus = false;
+            return;
+        }
+        const title = s.page === "home"
               ? "Rift — Game UI in C++20"
               : s.scene + " — Rift Performance Lab";
         if (document.title !== title) document.title = title;
-        const summary = reading
-            ? ""
-            : title + (page ? ". Workload " + s.workload : "") + (s.paused ? ". Paused" : "");
+        const summary = title + (page ? ". Workload " + s.workload : "") + (s.paused ? ". Paused" : "");
         if ($("summary").textContent !== summary) $("summary").textContent = summary;
         const current = new Set();
         let previous = null;
         for (const c of s.ui.controls) {
             if (!s.paused && c.role === "item") continue;
-            // Every reader control is already an element in the page.
-            if (reading) continue;
             const id = c.id;
             current.add(id);
             let node = targets.get(id);
@@ -285,18 +355,26 @@ async function start() {
         if (pressed) {
             for (let i = 0; i < buttons.length; ++i) {
                 if (pressed & (1 << i) && buttons[i] >= 0) {
+                    followFocus = buttons[i] < 6;
                     engine._key_input(buttons[i]);
                     inputDone();
                     return;
                 }
             }
         }
-        engine._axes(Math.round(device.axes[0] * 32767), Math.round(device.axes[1] * 32767), now);
+        if (engine._axes(Math.round(device.axes[0] * 32767), Math.round(device.axes[1] * 32767), now))
+            followFocus = refresh = true;
     }
     function tick(now) {
         pending = 0;
-        if (phase === "failed" || document.hidden) return;
+        if (phase === "failed" || document.hidden || $("finder")?.open || $("manual")?.open) return;
         try {
+            // Also catch a silent change on the next wake-up. No polling is
+            // needed while the reader is still.
+            if (reading && !resize && displayScale !== devicePixelRatio) {
+                resized();
+                return;
+            }
             if (resize && !measure()) return;
             if (phase === "ready") samplePad(now);
             if (inVault() && items !== "ready") {
@@ -305,6 +383,7 @@ async function start() {
             }
             if (engine._redraw()) {
                 const wasRunning = engine._running();
+                const transitions = reading && engine._docs_transitions();
                 const frame = engine._build_frame(
                     canvas.width,
                     canvas.height,
@@ -317,7 +396,7 @@ async function start() {
                 last = engine._running() ? now : 0;
                 if (phase !== "ready") {
                     phase = "ready";
-                    if (reading) reveal();
+                    if (reading) docs.reveal();
                     else $("intro").hidden = true;
                     $("accessible").hidden = false;
                     if (!performance.getEntriesByName("rift-ready").length) {
@@ -325,9 +404,12 @@ async function start() {
                         if (items === "cold") queuePreload();
                     }
                 }
+                if (reading) docs.clock();
                 reflectRoute();
-                if (refresh || wasRunning !== engine._running()) synchronize();
-                const cursor = engine._hovering() ? "pointer" : "default";
+                if (refresh || wasRunning !== engine._running() ||
+                    (reading && transitions !== engine._docs_transitions())) synchronize();
+                const cursor = reading && engine._docs_aiming() ? "crosshair" :
+                    engine._hovering() ? "pointer" : "default";
                 if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
             }
             if (engine._running() || (pad !== null && document.hasFocus())) schedule();
@@ -344,6 +426,13 @@ async function start() {
     // Every control that leaves a link names the element that holds its URL:
     // site.github is #github, docs.link.12.2 is the second line of #docs.link.12.
     function follow(name) {
+        if (name === "docs.search") return docs.showSearch();
+        if (name === "docs.text") return docs.toText();
+        if (name === "demo.copy") return copy(-2);
+        if (name === "lesson.copy") {
+            $("lesson.sample").textContent = engine.UTF8ToString(engine._docs_spell_source());
+            return copy(-3);
+        }
         if (name.startsWith("docs.copy.")) return copy(Number(name.slice(10)));
         const id = name.startsWith("site.") ? name.slice(5) : name.replace(/^(docs\.link\.\d+)\.\d+$/, "$1");
         const element = $(id);
@@ -357,6 +446,10 @@ async function start() {
             if (url.pathname === location.pathname) {
                 history.pushState({ offset: -1 }, "", url.pathname + url.hash);
                 engine._docs_anchor(headingFor(url.hash, $("article")));
+                $("article").hidden = false;
+                docs.focusArticle(url.hash);
+                refresh = true;
+                schedule();
             } else {
                 visit(url, true);
             }
@@ -367,7 +460,8 @@ async function start() {
     // Back and Forward return to the same place on a page.
     // Focus the page element after (or before) the control Rift has focused.
     function resume(back) {
-        const order = [...$("intro").querySelectorAll("a[href], button:not([hidden])")];
+        const order = [...$("intro").querySelectorAll("a[href], button:enabled, input:enabled")]
+            .filter((node) => !node.closest("[hidden]"));
         const state = inspect();
         const focus = state?.ui.navigation ? state.ui.focus : "";
         const id = focus.startsWith("site.") ? focus.slice(5) : focus.replace(/^(docs\.link\.\d+)\.\d+$/, "$1");
@@ -379,7 +473,6 @@ async function start() {
         history.replaceState({ offset: engine._docs_offset() }, "");
     }
     let visiting = 0,
-        copied = 0,
         shown = location.pathname;
     async function visit(url, push) {
         const ticket = ++visiting;
@@ -395,7 +488,8 @@ async function start() {
             const fault = openPage(data, headingFor(url.hash, article));
             if (fault) throw new Error(`Rift rejected the page (${fault})`);
             $("intro").replaceChildren(...doc.getElementById("intro").childNodes);
-            reveal();
+            docs.reveal();
+            docs.focusArticle(url.hash);
             document.title = doc.title;
             const description = doc.querySelector('meta[name="description"]')?.content;
             if (description) document.querySelector('meta[name="description"]').content = description;
@@ -415,30 +509,11 @@ async function start() {
         engine.HEAPU8.set(data, engine._docs_buffer());
         return engine._docs_open(data.length, heading);
     }
-    // Rift draws the page. The HTML stays in the document for assistive
-    // technology and keyboard focus, with copy buttons that need the script.
-    function reveal() {
-        $("intro").classList.add("sr");
-        for (const button of $("intro").querySelectorAll("button[id^='docs.copy.']")) button.hidden = false;
-    }
-    async function copy(k) {
-        const code = $("docs.code." + k);
-        if (!code) return;
-        try {
-            await navigator.clipboard.writeText(code.textContent);
-        } catch {
-            return; // The browser refused. Leave the button as it was.
-        }
-        const button = $("docs.copy." + k);
-        if (button) button.textContent = "Copied";
-        engine._docs_copied(k);
-        clearTimeout(copied);
-        copied = setTimeout(() => {
-            if (button) button.textContent = "Copy code";
-            engine._docs_copied(-1);
+    function copy(k) {
+        return copyCode(k, (value) => {
+            engine._docs_copied(value);
             schedule();
-        }, 1600);
-        schedule();
+        });
     }
     function pointer(event, kind, wheel = 0) {
         if (phase !== "ready" || resize) return;
@@ -488,21 +563,26 @@ async function start() {
         { passive: false },
     );
     window.addEventListener("keydown", (e) => {
+        if (e.defaultPrevented || $("finder")?.open || $("manual")?.open || (reading && phase === "failed")) return;
         if (phase === "waiting" && e.key === "Escape") {
             engine._route(0, movement.matches);
             $("notice").hidden = true;
             schedule();
             return;
         }
-        if (reading && e.key === "Tab" && phase === "ready" && !e.target.closest?.("#intro")) {
+        if (reading && e.key === "Tab" && phase === "ready" && e.target === canvas) {
             e.preventDefault();
             resume(e.shiftKey);
             return;
         }
         if (e.metaKey || e.ctrlKey || e.altKey || phase !== "ready" || e.key === "Tab") return;
+        if (reading && e.target.id === "lesson.time" && e.key !== "Escape") return;
         if (e.target.tagName === "BUTTON" && [" ", "Enter"].includes(e.key)) return;
         // A focused link in the page follows itself through the click handler below.
-        if (reading && e.key === "Enter" && e.target.closest?.("#intro a[href]")) return;
+        if (reading && e.key === "Enter" && e.target.closest?.("a[href]")) return;
+        if (reading && e.key === "Escape" && !$("chapters").hidden && !$("docs.menu").hidden) {
+            $("docs.menu").focus({ preventScroll: true });
+        }
         const key = reading
             ? e.key === " "
                 ? e.shiftKey
@@ -520,6 +600,7 @@ async function start() {
         if (e.repeat && !(reading && key !== 6 && key !== 7)) return;
         // Paging keeps the reader's place in the page's own Tab order.
         if (!reading || !e.target.closest?.("#intro")) canvas.focus({ preventScroll: true });
+        followFocus = key < 4;
         engine._key_input(key);
         inputDone();
     });
@@ -539,33 +620,15 @@ async function start() {
     window.addEventListener("focus", interrupt);
     document.addEventListener("visibilitychange", interrupt);
     if (reading) {
-        // Focus on an element in the page moves Rift's focus to the same control
-        // and scrolls it into view: link, nav, toc, then home, lab and github.
-        const kinds = { link: 0, nav: 1, toc: 2, copy: 3 };
-        const header = { home: 4, lab: 5, github: 6 };
-        $("intro").addEventListener("focusin", (e) => {
-            if (phase !== "ready") return;
-            const id = e.target.id ?? "";
-            const match = /^docs\.(link|nav|toc|copy)\.(\d+)$/.exec(id);
-            if (match) engine._docs_focus(kinds[match[1]], Number(match[2]));
-            else if (id in header) engine._docs_focus(header[id], 0);
-            schedule();
-        });
-        $("intro").addEventListener("click", (e) => {
-            const button = e.target.closest("button[id^='docs.copy.']");
-            if (button && phase === "ready") return copy(Number(button.id.slice(10)));
-            const link = e.target.closest("a[href]");
-            if (!link || phase !== "ready" || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-                return;
-            e.preventDefault();
-            open(new URL(link.href));
-        });
+        $("manual").addEventListener("close", interrupt);
         window.addEventListener("popstate", () => {
             if (!location.pathname.startsWith("/docs/")) return location.reload();
             const article = $("article");
             if (article && location.pathname === shown) {
                 engine._docs_anchor(headingFor(location.hash, article));
                 if (!location.hash && history.state?.offset >= 0) engine._docs_scroll(history.state.offset);
+                article.hidden = false;
+                docs.focusArticle(location.hash);
                 refresh = true;
                 schedule();
             } else {
@@ -576,7 +639,11 @@ async function start() {
         window.addEventListener("hashchange", navigate);
     }
     movement.addEventListener("change", () => {
-        if (movement.matches && engine._running()) {
+        if (reading) {
+            engine._docs_motion(movement.matches);
+            refresh = true;
+            interrupt();
+        } else if (movement.matches && engine._running()) {
             interrupt();
             engine._key_input("4".charCodeAt(0));
             inputDone();
@@ -589,6 +656,7 @@ async function start() {
     new ResizeObserver(resized).observe(canvas);
     window.addEventListener("resize", resized);
     if (reading) {
+        engine._docs_motion(movement.matches);
         const fault = openPage(first, headingFor(location.hash, $("article")));
         if (fault) throw new Error(`Rift rejected the page (${fault})`);
         if (!location.hash && history.state?.offset >= 0) engine._docs_scroll(history.state.offset);

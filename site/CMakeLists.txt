@@ -9,7 +9,7 @@ set(RIFT_STRICT ON)
 add_compile_options(-flto)
 add_subdirectory(.. sdk)
 target_compile_definitions(rift_project PRIVATE RIFT_LAB_SITE)
-add_executable(site host.cpp home.cpp reader/page.cpp reader/view.cpp)
+add_executable(site host.cpp home.cpp reader/page.cpp reader/view.cpp reader/playground.cpp reader/spells.cpp reader/lesson.cpp)
 rift_target(site)
 target_link_libraries(site PRIVATE rift::project rift::agent)
 target_link_options(site PRIVATE --no-entry -flto -sENVIRONMENT=web -sFILESYSTEM=0

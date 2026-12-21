@@ -81,6 +81,7 @@ class App final {
     bool back();
     void advance(uint32_t elapsed_ms) { model.advance(elapsed_ms); }
     void intent(rift::Name name);
+    int accessible_status(std::span<char> out) const;
 
   private:
     std::string_view focus_after_{};

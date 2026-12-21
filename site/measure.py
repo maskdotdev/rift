@@ -128,8 +128,8 @@ def measure(url, count, high):
         return report
 
 
-# Documentation pages draw only after input. Drive one wheel step per display
-# frame through the shipped page so each sampled callback builds and submits.
+# The API reference sleeps while idle. Drive one wheel step per display frame
+# through the shipped page so each sampled callback builds and submits.
 SCROLL = """async count => {
     const requestFrame = window.requestAnimationFrame.original;
     const canvas = document.querySelector('canvas'), r = canvas.getBoundingClientRect();
@@ -147,6 +147,32 @@ SCROLL = """async count => {
     const rows = await window.sample(count);
     done = true;
     return {max, step, rows};
+}"""
+
+# Exercise the shipped buttons without reading back pixels or serializing
+# snapshots during the sample. Start a new sequence when the last reversal
+# re-enables the runes, so the overview can sleep between real inputs.
+CAST = """async count => {
+    const requestFrame = window.requestAnimationFrame.original;
+    const spells = ["fire", "frost", "bolt", "void", "rewind"];
+    let done = false, i = 0, actions = 0;
+    const drive = () => {
+        if (done) return;
+        if (i > 80 && !document.getElementById("spell.fire").disabled) i = 0;
+        if (i <= 80 && i % 20 === 0) {
+            const rune = document.getElementById("spell." + spells[i / 20]);
+            if (!rune.disabled) {
+                rune.click();
+                ++actions;
+            }
+        }
+        ++i;
+        requestFrame(drive);
+    };
+    drive();
+    const rows = await window.sample(count);
+    done = true;
+    return {actions, rows};
 }"""
 
 # A second instance of the same release module, without WebGL. It times page
@@ -209,7 +235,7 @@ def measure_docs(url, count):
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(channel="chrome", args=["--enable-gpu"])
         page = browser.new_page(
-            viewport={"width": 1280, "height": 720}, device_scale_factor=1
+            viewport={"width": 1280, "height": 720}, device_scale_factor=1, reduced_motion="no-preference"
         )
         page.add_init_script(
             PROBE + "window.requestAnimationFrame.original = requestFrame;"
@@ -230,13 +256,46 @@ def measure_docs(url, count):
             };
         }""")
         drive = page.evaluate(SCROLL, count)
-        rows = drive["rows"]
-        intervals = [b[0] - a[0] for a, b in itertools.pairwise(rows)]
-        state = page.wait_for_function("() => window.rift.inspect()").json_value()
+        def summarize(rows, workload):
+            assert len(rows) == count + 1
+            intervals = [b[0] - a[0] for a, b in itertools.pairwise(rows)]
+            state = page.wait_for_function("() => window.rift.inspect()").json_value()
+            assert state["ui"]["error"] == "ok"
+            return {
+                "page": workload,
+                "frames": len(rows),
+                "fps": round(1000 * count / sum(intervals), 2),
+                "quads_last": state["ui"]["quads"],
+                "batches_last": state["ui"]["batches"],
+                "interval": percentiles(intervals),
+                "callback": percentiles([r[1] for r in rows[1:]]),
+            }
+
+        scroll = summarize(drive["rows"], "docs/api, wheel through the shipped page")
+        scroll["step_px"] = round(drive["step"], 2)
         version = browser.version
         direct = page.evaluate(
             DIRECT,
             {"keys": ["api", "tutorial", "project"], "sizes": [[1280, 720, 1], [390, 844, 3], [900, 700, 2]], "count": count},
+        )
+        page.goto(url + "/docs/fx-library/")
+        page.wait_for_function("() => window.rift?.inspect()?.running && rift.inspect().effect === 'inferno'")
+        scene = summarize(page.evaluate("n => window.sample(n)", count), "docs/fx-library, animated Starfall scene")
+
+        def cast_sequence(path, workload):
+            page.goto(url + path)
+            page.wait_for_function(
+                "() => window.rift?.inspect()?.ui.controls.some(c => c.id === 'spell.fire' && c.actionable)"
+            )
+            cast = page.evaluate(CAST, count)
+            result = summarize(cast["rows"], workload)
+            result["inputs_including_warmup"] = cast["actions"]
+            assert cast["actions"] >= 5
+            return result
+
+        spells = cast_sequence("/docs/", "docs, four spells and Rewind on the overview")
+        tutorial = cast_sequence(
+            "/docs/tutorial/#rewind-a-spell", "docs/tutorial, four spells and Rewind with the live timeline"
         )
         browser.close()
     for p in direct["pages"]:
@@ -248,17 +307,15 @@ def measure_docs(url, count):
         "host": platform.platform(),
         "chrome": version,
         **info,
-        "scroll": {
-            "page": "docs/api 1280x720 at density 1, wheel through the shipped page",
-            "step_px": round(drive["step"], 2),
-            "frames": len(rows),
-            "fps": round(1000 * (len(rows) - 1) / sum(intervals), 2),
-            "quads_last": state["ui"]["quads"],
-            "interval": percentiles(intervals),
-            "callback": percentiles([r[1] for r in rows[1:]]),
-        },
+        "viewport": [1280, 720, 1],
+        "warmup": 120,
+        "scroll": scroll,
+        "scene": scene,
+        "spells": spells,
+        "tutorial": tutorial,
         "direct": direct,
-        "scope": "Callback: JS + Wasm input, layout, frame build and WebGL submit, excluding GPU completion and display. "
+        "scope": "Callback includes JS + Wasm layout, frame build and WebGL submit. "
+        "Excludes the input driver, GPU completion, display, input latency and network. "
         "Direct: Wasm open (validation and two dry layouts) and frame build only, without WebGL. "
         "performance.now() is coarsened without cross-origin isolation.",
     }

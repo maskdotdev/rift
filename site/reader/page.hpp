@@ -18,7 +18,21 @@ inline constexpr size_t span_bytes = 2048, column_limit = 16, label_bytes = 127;
 inline constexpr uint16_t no_link = 0xffff;
 inline constexpr size_t header_bytes = 32, nav_bytes = 8, block_bytes = 8, span_record_bytes = 12;
 
-enum class Kind : uint8_t { heading = 1, paragraph, item, code, table, cell, image };
+enum class Kind : uint8_t {
+    heading = 1,
+    paragraph,
+    item,
+    code,
+    table,
+    cell,
+    image,
+    demo,
+    lesson,
+    trace
+};
+enum class Demo : uint8_t { none, intro, effects, combat, waystone, controls };
+enum class Action : uint8_t { none, reef, travel, return_trip, fire, rewind, impact, flames, halfway };
+inline constexpr uint8_t picture_limit = 8;
 namespace style {
 inline constexpr uint8_t code = 1, strong = 2, link = 4, picture = 8, all = 15;
 }
@@ -43,6 +57,7 @@ struct Span {
     uint32_t offset;
     uint16_t length, link;
     uint8_t style;
+    Action action;
 };
 
 enum class Fault : uint8_t {
@@ -74,6 +89,7 @@ class Page final {
     uint16_t link_count() const { return link_count_; }
     uint16_t code_count() const { return code_count_; }
     uint16_t heading_count() const { return heading_count_; }
+    Demo demo() const { return demo_; }
 
     Nav nav(size_t i) const {
         const auto* p = data_ + nav_at_ + i * nav_bytes;
@@ -100,6 +116,7 @@ class Page final {
         std::memcpy(&s.length, p + 4, 2);
         std::memcpy(&s.link, p + 6, 2);
         s.style = uint8_t(p[8]);
+        s.action = Action(uint8_t(p[9]));
         return s;
     }
     std::string_view text(uint32_t offset, size_t length) const {
@@ -118,6 +135,7 @@ class Page final {
     uint32_t nav_at_ = 0, block_at_ = 0, span_at_ = 0, text_at_ = 0;
     uint16_t current_ = 0, nav_count_ = 0, block_count_ = 0, span_count_ = 0;
     uint16_t link_count_ = 0, code_count_ = 0, heading_count_ = 0;
+    Demo demo_ = Demo::none;
     std::array<uint16_t, link_limit> link_spans_{};
 };
 

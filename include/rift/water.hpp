@@ -28,14 +28,15 @@ struct Field {
 
 struct Brushes {
     Image glow, ripple, caustic, crest;
-    // Optional cutouts. A zero page omits the rock or uses a cross of streaks.
+    // Page zero omits the stone or replaces the spark with one vertical glow streak.
     Image stone{}, spark{};
 };
 // Still draws nothing. Low doubles the spacing and skips decoration.
 enum class Detail : uint8_t { still, low, full };
 // Optional work-time feedback. Sample only measured work, never the interval
 // between frames (which includes sleep, display changes and intentional caps).
-// Eight over-budget samples reduce detail. Ninety samples below 75% restore it.
+// Eight consecutive over-budget samples reduce detail. Ninety consecutive
+// samples below 75% of the allowance restore it. Zero allowance resets both.
 // A change in host/device, a pause or a new view can start fresh with reset().
 class Pressure {
   public:

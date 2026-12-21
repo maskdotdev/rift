@@ -11,6 +11,7 @@
   <link rel="preload" href="/@ASSETS@/engine.wasm" as="fetch" crossorigin>
   <link rel="preload" href="/@ASSETS@/docs/@KEY@.bin" as="fetch" crossorigin>
   <link rel="preload" href="/@ASSETS@/reader.webp" as="image">
+  <link rel="preload" href="/@ASSETS@/starfall.webp" as="image">
   <link rel="modulepreload" href="/@ASSETS@/engine.mjs">
   <link rel="modulepreload" href="/@ASSETS@/draw.mjs">
   <link rel="license" href="/licenses.txt">
@@ -18,25 +19,47 @@
 </head>
 <body>
   <main>
+    <a href="#article" id="skip">Skip to article</a>
     <section id="intro" class="reader">
       <header>
+        <button id="docs.menu" type="button" aria-expanded="false" aria-controls="chapters" hidden>Open the documentation menu</button>
         <a id="home" href="/">Rift</a>
         <a id="lab" href="/#orbit">Performance lab</a>
         <a id="github" href="https://github.com/maskdotdev/rift" rel="noopener noreferrer">GitHub</a>
+        <button id="docs.search" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" hidden>Search documentation</button>
+        <a id="docs.text" href="?view=text" hidden>Text view</a>
+        <button id="docs.spells" type="button" aria-expanded="false" aria-controls="spells" hidden>Spells</button>
+        <button id="spell.rewind" type="button" data-spell="4" hidden>Rewind</button>
       </header>
       <p id="status" role="status" hidden></p>
-      <nav aria-label="Documentation">
+      <nav id="chapters" aria-label="Documentation">
 @NAV@
       </nav>
-      <article id="article">
+      <article id="article" tabindex="-1">
 @ARTICLE@
       </article>
     </section>
+    <dialog id="finder" aria-labelledby="search-title">
+      <form method="dialog">
+        <label id="search-title" for="query">Search documentation</label>
+        <button type="submit" aria-label="Close search">Close</button>
+      </form>
+      <input id="query" type="search" placeholder="Find a guide, API or example" autocomplete="off" autofocus>
+      <p id="matches" role="status"></p>
+      <ul id="results"></ul>
+    </dialog>
+    <dialog id="manual" aria-labelledby="copy-title">
+      <form method="dialog">
+        <label id="copy-title" for="source">Copy selected code</label>
+        <button type="submit">Close</button>
+      </form>
+      <p>Clipboard access was blocked. Use your device’s Copy command.</p>
+      <textarea id="source" rows="10" readonly></textarea>
+    </dialog>
     <aside id="notice" role="status" hidden></aside>
     <canvas aria-hidden="true" tabindex="-1"></canvas>
     <section class="sr" id="accessible" hidden>
-      <p aria-live="polite" id="summary"></p>
-      <div id="controls"></div>
+      <p role="status" id="summary"></p>
     </section>
   </main>
 </body>

@@ -2,7 +2,10 @@
 
 import argparse
 import json
+import re
 import struct
+import subprocess
+import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -62,10 +65,51 @@ def check(project, package):
             )
 
 
+def accessibility(device):
+    """Exercise the packaged Amber Gate through Android's accessibility service."""
+    if not re.fullmatch(r"emulator-[0-9]+", device):
+        raise SystemExit("Choose a local emulator serial, such as emulator-5554")
+    sys.path.insert(0, str(ROOT))
+    from tools import build
+
+    env = build.android_env()
+    sdk = Path(env.get("ANDROID_HOME") or env["ANDROID_SDK_ROOT"])
+    adb = [str(sdk / "platform-tools" / "adb"), "-s", device]
+    build.run([*adb, "get-state"])
+    build.run(
+        [
+            build.android_gradle(),
+            "-p",
+            ROOT / "hosts/android",
+            "--no-daemon",
+            "--max-workers=4",
+            f"-PsdlSource={build.sdl_source()}",
+            f"-PriftOut={build.OUT}",
+            "assembleDebugAndroidTest",
+        ],
+        env=env,
+    )
+    build.run([*adb, "install", "-r", build.PACKAGES / "android/Rift-debug.apk"])
+    test = build.OUT / "android/outputs/apk/androidTest/debug/Rift-debug-androidTest.apk"
+    build.run([*adb, "install", "-r", test])
+    runner = "dev.rift.ambergate.test/dev.rift.host.RiftAccessTest"
+    result = subprocess.run(
+        [*adb, "shell", "am", "instrument", "-w", runner],
+        check=True, capture_output=True, text=True, timeout=120,
+    )
+    print(result.stdout)
+    assert "INSTRUMENTATION_CODE: -1" in result.stdout and "restart passed" in result.stdout
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("run this check without Python -O")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path)
+    parser.add_argument("--accessibility", metavar="SERIAL", help="Install and test on a local emulator")
     arg = parser.parse_args()
+    if arg.project and arg.accessibility:
+        parser.error("The accessibility scenario uses the default Amber Gate example")
     check(arg.project or ROOT / "examples/ruins", (arg.project or ROOT) / "out/packages/android")
+    if arg.accessibility:
+        accessibility(arg.accessibility)

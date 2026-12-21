@@ -43,12 +43,13 @@ def main():
     manifest = json.loads((pages / "manifest.json").read_text())
     # Same UVs and lossless pixels. Keep the inventory out of the initial download.
     atlas = LAB / "atlas.png"
-    if not shutil.which("cwebp"):
-        raise SystemExit("Install libwebp (cwebp) to encode the browser textures.")
+    if not all(shutil.which(tool) for tool in ("cwebp", "webpmux")):
+        raise SystemExit("Install libwebp (cwebp and webpmux) to encode the browser textures.")
     files = [
         OUT / "build/engine.mjs",
         OUT / "build/engine.wasm",
         SITE / "site.mjs",
+        SITE / "reader.mjs",
         SITE / "draw.mjs",
         SITE / "site.css",
         SITE / "icon.svg",
@@ -78,9 +79,25 @@ def main():
     reader = OUT / "build/reader.webp"
     build.run(["cwebp", "-quiet", "-lossless", "-exact", "-z", 6, READER / "assets/atlas.png", "-o", reader])
     files.append(reader)
+    starfall = OUT / "build/starfall.webp"
+    build.run(["cwebp", "-quiet", "-lossless", "-exact", "-z", 6,
+               ROOT / "examples/starfall/assets/starfall.png", "-o", starfall])
+    files.append(starfall)
     # Published beside the shared assets under docs/: page data and images.
     docs = [(f"docs/{p['key']}.bin", pages / "docs" / f"{p['key']}.bin") for p in manifest["pages"]]
     docs += [(f"docs/{rel}", ROOT / rel) for rel in manifest["images"]]
+    docs.append(("docs/search.json", pages / "docs/search.json"))
+    # Bound the reader's GPU textures and keep the animated lab tour still.
+    # The illustration links always open the complete originals.
+    for rel in manifest["images"]:
+        source = ROOT / rel
+        if source.name == "lab.webp":
+            source = OUT / "build/lab-frame.webp"
+            build.run(["webpmux", "-get", "frame", 1, ROOT / rel, "-o", source])
+        target = pages / f"{rel}.preview.webp"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        build.run(["cwebp", "-quiet", "-resize", 960, 0, "-q", 89, source, "-o", target])
+        docs.append((f"docs/{rel}.preview.webp", target))
     digest = hashlib.sha256()
     for path in files:
         digest.update(hashlib.sha256(path.read_bytes()).digest())
@@ -102,6 +119,7 @@ def main():
             LAB / "alegreya-OFL.txt",
             LAB / "sourcesans3-OFL.txt",
             READER / "fonts/sourcecodepro-OFL.txt",
+            ROOT / "examples/starfall/assets/credits.txt",
         ]
         (stage / "licenses.txt").write_text("\n\n".join(p.read_text() for p in notices))
         (stage / "index.html").write_text(

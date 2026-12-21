@@ -101,6 +101,10 @@ if(RIFT_TESTS)
   rift_target(rift_host_tests)
   target_link_libraries(rift_host_tests PRIVATE rift)
   add_test(NAME host_timing COMMAND rift_host_tests)
+  add_executable(rift_access_tests tests/host_accessibility.cpp tests/allocations.cpp)
+  rift_target(rift_access_tests)
+  target_link_libraries(rift_access_tests PRIVATE rift)
+  add_test(NAME host_accessibility COMMAND rift_access_tests)
   # Broken links or anchors, C++ snippets that no longer compile and public API
   # missing from docs/api.md fail here. The first test proves the checker
   # rejects each fault before the second one trusts it with the real docs.
@@ -123,11 +127,11 @@ if(RIFT_TESTS)
     add_custom_command(OUTPUT "${rift_doc_pages}/manifest.json"
                        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${rift_doc_pages}"
                        COMMAND Python3::Interpreter site/docs.py pages --out "${rift_doc_pages}"
-                       DEPENDS ${rift_doc_sources} site/docs.py site/docs.html tools/docs.py
+                       DEPENDS ${rift_doc_sources} README.md CONTRIBUTING.md site/reader/atlas.hpp site/docs.py site/docs.html tools/docs.py
                        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
     add_custom_target(rift_doc_pages DEPENDS "${rift_doc_pages}/manifest.json")
     add_executable(rift_reader_tests tests/reader.cpp tests/allocations.cpp site/reader/page.cpp
-                   site/reader/view.cpp)
+                   site/reader/view.cpp site/reader/playground.cpp site/reader/spells.cpp site/reader/lesson.cpp)
     rift_target(rift_reader_tests)
     target_include_directories(rift_reader_tests PRIVATE site)
     target_link_libraries(rift_reader_tests PRIVATE rift)
@@ -136,6 +140,11 @@ if(RIFT_TESTS)
   endif()
 endif()
 
+if(RIFT_SDL AND APPLE AND NOT RIFT_LIVE)
+  # Enable this in the common parent before a vendored SDL configures its
+  # own Apple sources. The host and its Cocoa test need the same language.
+  enable_language(OBJCXX)
+endif()
 if(RIFT_SDL OR RIFT_TOOLS)
   if(RIFT_SDL_SOURCE)
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)

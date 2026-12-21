@@ -3,9 +3,13 @@
 // fixed viewports. Malformed pages must leave the shown page in place, every
 // link must be reachable, and frames must stay inside Rift's limits without
 // allocating.
+#include "../examples/starfall/catalog.hpp"
 #include "allocations.hpp"
+#include "reader/atlas.hpp"
+#include "reader/lesson.hpp"
 #include "reader/view.hpp"
 #include <rift/client.hpp>
+#include <rift/fx/library.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -132,6 +136,7 @@ struct Encoder {
         uint32_t offset;
         uint16_t length, link;
         uint8_t style;
+        uint8_t action = 0;
     };
     std::string text = "Contract";
     std::vector<B> blocks;
@@ -185,7 +190,7 @@ struct Encoder {
             u16(s.length);
             u16(s.link);
             u8(s.style);
-            u8(0);
+            u8(s.action);
             u8(0);
             u8(0);
         }
@@ -295,6 +300,14 @@ void contract(App& app) {
     expect(bad, Fault::link, "link count");
 
     auto e = sample();
+    e.spans[2].action = 255;
+    expect(e.bytes(), Fault::span, "unknown inline action");
+    e = sample();
+    e.spans[2].action = uint8_t(reader::Action::fire);
+    expect(e.bytes(), Fault::span, "action on a regular link");
+    e.spans[2].style |= reader::style::strong;
+    expect(e.bytes(), Fault::block, "action outside the playable tutorial");
+    e = sample();
     e.spans[1].style = 0x10;
     expect(e.bytes(), Fault::span, "unknown style bit");
     e = sample();
@@ -333,6 +346,23 @@ void contract(App& app) {
     e = sample();
     e.blocks[1].first = 0;
     expect(e.bytes(), Fault::block, "overlapping blocks");
+    e = sample();
+    e.block(Kind::demo, 255);
+    expect(e.bytes(), Fault::block, "unknown interactive example");
+    e = sample();
+    e.block(Kind::demo, 1);
+    expect(e.bytes(), Fault::block, "intro must immediately follow the first title");
+    e = sample();
+    e.block(Kind::demo, 2);
+    e.block(Kind::demo, 3);
+    expect(e.bytes(), Fault::block, "two examples would share control IDs");
+    e = sample();
+    e.block(Kind::lesson);
+    e.block(Kind::lesson);
+    expect(e.bytes(), Fault::block, "duplicate lesson controls");
+    e = sample();
+    e.block(Kind::trace);
+    expect(e.bytes(), Fault::block, "travel check without Waystone");
 
     // Valid, but more lines than the fixed layout holds. Spans may share text.
     Encoder huge;
@@ -449,6 +479,683 @@ void pages(App& app, const std::vector<std::pair<std::string, std::vector<std::b
             d.anchor(-1);
         }
     }
+}
+
+void playground(App& app, const std::vector<std::byte>& overview,
+                const std::vector<std::byte>& tutorial, const std::vector<std::byte>& accessibility,
+                const std::vector<std::byte>& library) {
+    auto& d = app.app.docs;
+    auto& ui = app.app.ui;
+    const Viewport desk = reader::viewport(1280, 800, 1);
+    label("overview", "controlled motion");
+    CHECK(load(app, overview) == Fault::none);
+    auto v = frame(app, desk);
+    CHECK(v.find("docs.search") && v.find("docs.text") && v.find("spell.frost"));
+    CHECK(v.find("lesson.time") && v.find("lesson.play") && v.find("lesson.copy"));
+    CHECK(v.find("spell.rewind")->bounds.bottom() <= d.geometry().content.y);
+    CHECK(v.find("spell.fire")->bounds.y > d.geometry().content.y);
+    CHECK(d.geometry().content.bottom() == desk.safe.bottom());
+    CHECK(!d.animating());
+    d.reduce_motion(true);
+    v = frame(app, desk);
+    CHECK(!d.animating());
+    const Point glacier = middle(v, "spell.frost");
+    (void)app.input({EventKind::down, glacier, 1});
+    (void)app.input({EventKind::cancel});
+    (void)app.input({EventKind::up, glacier, 1});
+    CHECK(!d.spells().count());
+    press(app, glacier);
+    v = frame(app, desk);
+    CHECK(v.find("spell.frost")->selected && !d.animating() && !d.take_link());
+    CHECK(d.spells().count() == 1);
+    press(app, middle(v, "spell.rewind"));
+    CHECK(!d.spells().count());
+    label("FX library", "controlled motion");
+    CHECK(load(app, library) == Fault::none);
+    d.focus(Target::demo, 2);
+    v = frame(app, desk);
+    CHECK(ui.focus("demo.pause"));
+    CHECK(app.input({EventKind::accept}));
+    v = frame(app, desk);
+    CHECK(d.animating());
+    CHECK(ui.focus("demo.pack") && app.input({EventKind::accept}));
+    v = frame(app, desk);
+    CHECK(d.demo().effect_id() == "arrow");
+    CHECK(ui.focus("demo.code") && app.input({EventKind::accept}));
+    v = frame(app, desk);
+    CHECK(v.find("demo.copy") && !d.animating());
+    press(app, middle(v, "demo.copy"));
+    CHECK(d.take_link().view() == "demo.copy");
+    press(app, middle(v, "demo.pause"));
+    v = frame(app, desk);
+    CHECK(!v.find("demo.copy") && d.animating());
+    const auto layouts = d.layouts();
+    d.advance(40);
+    frame(app, desk);
+    CHECK(d.layouts() == layouts);
+    CHECK(d.key(Key::end));
+    frame(app, desk);
+    CHECK(!d.animating());
+    d.focus(Target::demo, 0);
+    frame(app, desk);
+    CHECK(ui.focused().view().starts_with("demo."));
+    const auto phone = reader::viewport(320, 568, 2);
+    v = frame(app, phone);
+    press(app, middle(v, "docs.menu"));
+    v = frame(app, phone);
+    CHECK(!d.animating() && !any(v, "demo."));
+    CHECK(d.key(Key::escape));
+    d.reduce_motion(false);
+    label("tutorial", "travel trace");
+    CHECK(load(app, tutorial) == Fault::none);
+    v = frame(app, desk);
+    const auto phrase = [&](std::string_view words) {
+        for (const auto& c : v.controls) {
+            if (c.name.view().starts_with("docs.link.") && std::string_view(c.label.data()) == words) {
+                return c.bounds.center();
+            }
+        }
+        CHECK(false);
+        return Point{};
+    };
+    // A player can follow the tutorial by activating the words themselves.
+    press(app, phrase("Choose Reef"));
+    v = frame(app, desk);
+    CHECK(v.find("demo.reef")->selected && !d.take_link());
+    press(app, phrase("Travel"));
+    d.advance(750);
+    v = frame(app, desk);
+    CHECK(d.demo().status() == "Reef");
+    press(app, phrase("Rewind trip"));
+    d.advance(750);
+    CHECK(d.demo().status() == "Grove");
+    // The beacon and the marker share the trip clock. The in-sentence
+    // shortcut holds both halfway, and Rewind passes through the same frame.
+    v = frame(app, desk);
+    press(app, phrase("Pause halfway"));
+    d.advance(900);
+    v = frame(app, desk);
+    CHECK(!d.animating() && d.demo().trip() == .5f && d.demo().traveling());
+    CHECK(v.find("demo.travel")->enabled && !v.find("demo.harbor")->enabled);
+    press(app, middle(v, "demo.travel"));
+    d.advance(375);
+    v = frame(app, desk);
+    CHECK(d.demo().status() == "Reef");
+    press(app, phrase("Rewind trip"));
+    d.advance(375);
+    v = frame(app, desk);
+    CHECK(d.demo().trip() == .5f && d.demo().returning());
+    d.advance(375);
+    CHECK(d.demo().status() == "Grove" && !d.animating());
+    d.anchor(1);
+    v = frame(app, desk);
+    CHECK(v.find("lesson.dial") && v.find("lesson.dial")->enabled);
+    press(app, phrase("Cast Fire"));
+    CHECK(d.spells().strikes()[0].at.y - d.offset() > 115);
+    d.advance(400);
+    CHECK(d.spells().time() == 400 && !d.take_link());
+    press(app, phrase("Show flames at 601 ms"));
+    CHECK(d.spells().time() == 601 && !d.animating());
+    press(app, phrase("Show impact at 318 ms"));
+    CHECK(d.spells().time() == 318 && !d.animating());
+    // Fire in the sentence always means this heading, including on repeat
+    // casts. Turning back through it must not target some other paragraph.
+    const auto center = d.spells().strikes()[0].byte;
+    press(app, phrase("Cast Fire"));
+    CHECK(d.spells().count() == 2 && d.spells().strikes()[1].byte == center);
+    press(app, phrase("Rewind spell"));
+    d.advance(318);
+    CHECK(!d.spells().count());
+    v = frame(app, desk);
+    press(app, middle(v, "lesson.dial"));
+    d.advance(600);
+    CHECK(d.spells().time() == 600);
+    v = frame(app, desk);
+    const auto clock = middle(v, "lesson.dial");
+    const Point twelve{clock.x, clock.y - 57}, three{clock.x + 57, clock.y};
+    const auto offset = d.offset();
+    (void)app.input({EventKind::down, three, 99, true});
+    (void)app.input({EventKind::move, twelve, 99, true});
+    CHECK(!d.animating() && d.spells().time() == 150 && d.offset() == offset);
+    (void)app.input({EventKind::up, three, 99, true});
+    CHECK(!ui.pointer_active() && !d.animating() && d.spells().time() == 600);
+    (void)app.input({EventKind::down, three, 71, false});
+    (void)app.input({EventKind::cancel});
+    (void)app.input({EventKind::up, twelve, 71, false});
+    CHECK(d.spells().time() == 600 && !d.animating());
+    press(app, middle(v, "lesson.dial"));
+    d.advance(300);
+    CHECK(d.spells().rewinding() && d.spells().time() == 300);
+    d.advance(300);
+    CHECK(!d.spells().count());
+    d.anchor(-1);
+    d.focus(Target::spell, 0);
+    v = frame(app, desk);
+    CHECK(v.find("lesson.time") && v.find("spell.fire")->bounds.y >= d.geometry().content.y);
+    press(app, middle(v, "spell.fire"));
+    d.advance(720);
+    v = frame(app, desk);
+    CHECK(d.spells().count() == 1);
+    press(app, middle(v, "lesson.play"));
+    CHECK(!d.spells().animating());
+    CHECK(d.spells().time() == 720);
+    v = frame(app, desk);
+    const auto slider = v.find("lesson.time")->bounds;
+    const auto half = slider.center();
+    const Point start{slider.x, half.y};
+    (void)app.input({EventKind::down, half, 42});
+    CHECK(d.spells().time() == 690 && !d.animating());
+    (void)app.input({EventKind::move, start, 42});
+    CHECK(!d.spells().time());
+    (void)app.input({EventKind::cancel});
+    (void)app.input({EventKind::up, half, 42});
+    CHECK(!d.spells().time());
+    (void)app.input({EventKind::down, start, 45});
+    (void)app.input({EventKind::up, half, 45});
+    CHECK(d.spells().time() == 690 && !ui.pointer_active());
+    CHECK(ui.focus("lesson.time") && app.input({EventKind::left}));
+    CHECK(d.spells().time() == 665);
+    CHECK(app.input({EventKind::right}) && d.spells().time() == 690);
+    press(app, middle(v, "lesson.play"));
+    d.advance(10);
+    CHECK(d.animating() && d.spells().time() == 700);
+    press(app, middle(v, "lesson.copy"));
+    CHECK(d.take_link().view() == "lesson.copy" && !d.animating());
+    press(app, middle(v, "spell.rewind"));
+    d.advance(1800);
+    CHECK(!d.spells().count());
+    const auto short_page = reader::viewport(700, 290, 1);
+    for (uint32_t i = 0; i < 4; ++i) {
+        d.focus(Target::demo, i);
+        v = frame(app, short_page);
+        const auto id = d.demo().target(i);
+        CHECK(ui.focused().view() == id && v.find(id) && v.find(id)->bounds.h >= 40);
+    }
+    d.anchor(-1);
+    v = frame(app, desk);
+    CHECK(middle(v, "demo.harbor").x < middle(v, "demo.grove").x);
+    CHECK(middle(v, "demo.reef").y < middle(v, "demo.grove").y);
+    press(app, middle(v, "demo.reef"));
+    v = frame(app, desk);
+    CHECK(v.find("demo.reef")->selected);
+    press(app, middle(v, "demo.harbor"));
+    v = frame(app, desk);
+    press(app, middle(v, "demo.travel"));
+    CHECK(!frame(app, desk).find("demo.travel")->enabled);
+    d.advance(749);
+    CHECK(!frame(app, desk).find("demo.travel")->enabled);
+    d.advance(1);
+    v = frame(app, desk);
+    CHECK(!v.find("demo.travel")->enabled && v.find("demo.reef")->enabled);
+    press(app, middle(v, "spell.rewind"));
+    d.advance(375);
+    CHECK(d.demo().traveling());
+    d.advance(375);
+    v = frame(app, desk);
+    CHECK(d.demo().status() == "Grove" && v.find("demo.travel")->enabled);
+    press(app, middle(v, "demo.reef"));
+    CHECK(frame(app, desk).find("demo.travel")->enabled);
+    d.focus(Target::trace, 0);
+    v = frame(app, desk);
+    CHECK(ui.focused().view() == "trace.duration");
+    press(app, middle(v, "trace.duration"));
+    press(app, middle(v, "trace.run"));
+    CHECK(std::string_view(d.demo().check_result()).starts_with("Failed at 749 ms"));
+    CHECK(d.demo().status() == "Grove" && !d.demo().traveling());
+    press(app, middle(v, "trace.wait"));
+    press(app, middle(v, "trace.run"));
+    CHECK(std::string_view(d.demo().check_result()).starts_with("Passed"));
+    press(app, middle(v, "trace.duration"));
+    press(app, middle(v, "trace.run"));
+    CHECK(std::string_view(d.demo().check_result()).starts_with("Failed at 400 ms"));
+    press(app, middle(v, "trace.duration"));
+    d.focus(Target::demo, 3);
+    v = frame(app, desk);
+    press(app, middle(v, "demo.travel"));
+    d.advance(200);
+    CHECK(d.demo().trip() == .5f);
+    press(app, middle(v, "spell.rewind"));
+    d.advance(199);
+    CHECK(d.demo().returning());
+    d.advance(1);
+    CHECK(!d.demo().returning() && d.demo().status() == "Grove");
+    press(app, middle(frame(app, desk), "demo.travel"));
+    d.advance(150);
+    d.anchor(1);
+    v = frame(app, desk);
+    CHECK(!v.find("demo.travel"));
+    press(app, middle(v, "spell.rewind"));
+    CHECK(d.animating());
+    d.advance(150);
+    CHECK(!d.demo().returning() && d.demo().status() == "Grove");
+    label("tutorial", "narrow inline controls");
+    const auto narrow = reader::viewport(640, 1136, 2);
+    d.anchor(1);
+    v = frame(app, narrow);
+    for (uint32_t i = 0; i < d.layout().hit_count; ++i) {
+        const auto& hit = d.layout().hits[i];
+        if (hit.kind == reader::HitKind::link &&
+            d.page().span(d.page().link_span(hit.id)).action != reader::Action::none) {
+            CHECK(hit.piece == 0);
+        }
+    }
+    press(app, phrase("Show flames at 601 ms"));
+    v = frame(app, narrow);
+    CHECK(!d.animating() && d.spells().time() == 601);
+    CHECK(v.find("lesson.dial") && d.layout().dial.contains(d.spells().strikes()[0].at));
+    press(app, phrase("Rewind spell"));
+    d.advance(601);
+    CHECK(!d.spells().count());
+    // Starting from the inline controls on a short screen should still
+    // hit the heading described by the lesson, even if it scrolled away.
+    d.scroll_to(d.layout().lesson.y - 35);
+    v = frame(app, narrow);
+    CHECK(!v.find("lesson.dial"));
+    press(app, middle(v, "spell.frost"));
+    v = frame(app, narrow);
+    CHECK(v.find("lesson.dial") && d.layout().dial.contains(d.spells().strikes()[0].at));
+    press(app, middle(v, "spell.rewind"));
+    CHECK(!d.spells().count());
+    label("tutorial", "inspect one of two overlapping casts");
+    d.anchor(1);
+    v = frame(app, desk);
+    press(app, phrase("Cast Fire"));
+    d.advance(200);
+    v = frame(app, desk);
+    press(app, middle(v, "spell.bolt"));
+    d.advance(600);
+    v = frame(app, desk);
+    press(app, phrase("Show flames at 601 ms"));
+    const auto sample = d.spells().sample();
+    CHECK(d.spells().count() == 2 && sample.kind == fx::library::Kind::inferno && sample.age_ms == 601);
+    CHECK(d.spells().selected() == reader::Spell::fire);
+    d.seek(801);
+    CHECK(d.spells().sample().kind == fx::library::Kind::thunder && d.spells().sample().age_ms == 601);
+    CHECK(d.spells().selected() == reader::Spell::bolt);
+    label("tutorial", "inspect a route from the current stop");
+    CHECK(load(app, tutorial) == Fault::none);
+    v = frame(app, desk);
+    press(app, middle(v, "demo.grove"));
+    v = frame(app, desk);
+    press(app, phrase("Pause halfway"));
+    v = frame(app, desk);
+    CHECK(d.demo().trip() == .5f && d.demo().paused() && v.find("demo.reef")->selected);
+    label("accessibility", "disabled action");
+    CHECK(load(app, accessibility) == Fault::none);
+    v = frame(app, desk);
+    press(app, middle(v, "demo.disable"));
+    v = frame(app, desk);
+    CHECK(!v.find("demo.cast")->enabled && !ui.focus("demo.cast"));
+}
+
+void catalogue(App& app, const std::vector<std::byte>& library, const std::vector<std::byte>& combat) {
+    namespace lib = fx::library;
+    auto& d = app.app.docs;
+    auto& ui = app.app.ui;
+    d.reduce_motion(true);
+    for (const bool melee : {false, true}) {
+        label("playground", "every peak, step and wrap");
+        CHECK(load(app, melee ? combat : library) == Fault::none);
+        const size_t count = melee ? size_t(lib::Kind::inferno) : lib::catalog.size();
+        const size_t first = melee ? 0 : size_t(lib::Kind::inferno);
+        const auto desk = reader::viewport(1280, 800, 1);
+        frame(app, desk);
+        for (const auto port : {desk, reader::viewport(640, 1136, 2)}) {
+            d.focus(Target::demo, 1);
+            auto v = frame(app, port);
+            CHECK(ui.focused().view() == "demo.next");
+            for (size_t k = 0; k < count; ++k) {
+                const size_t i = (first + k) % count;
+                CHECK(d.demo().effect_id() == starfall::moves[i].id + 3);
+                CHECK(d.demo().status() == lib::catalog[i].name);
+                CHECK(d.demo().time() == starfall::moves[i].peak && !d.animating());
+                CHECK((v.find("demo.pack") == nullptr) == melee);
+                CHECK(!v.find("demo.copy") && d.demo().target(6).empty());
+                std::array<fx::Mark, lib::full_marks> marks;
+                auto cue = lib::cast(lib::Kind(i), d.demo().time(), 42);
+                cue.surface = lib::Surface::water;
+                cue.source_x = int16_t(d.demo().source_x(d.geometry().column, port.scale));
+                cue.source_y = -32;
+                const auto sample = lib::sample(marks, cue);
+                CHECK(!sample.omitted && !sample.marks.empty());
+                CHECK(app.input({EventKind::accept}));
+                v = frame(app, port);
+            }
+            CHECK(d.demo().effect_id() == starfall::moves[first].id + 3);
+            CHECK(ui.focus("demo.prev") && app.input({EventKind::accept}));
+            CHECK(d.demo().effect_id() == starfall::moves[(first + count - 1) % count].id + 3);
+            CHECK(ui.focus("demo.next") && app.input({EventKind::accept}));
+        }
+    }
+    d.reduce_motion(false);
+}
+
+void spells(App& app, const std::vector<std::byte>& article) {
+    auto& d = app.app.docs;
+    auto& ui = app.app.ui;
+    const auto desk = reader::viewport(1280, 800, 1);
+    label("spells", "damage is paint only");
+    CHECK(load(app, article) == Fault::none);
+    for (int width : {320, 350, 379, 380, 385, 390, 405, 499, 500, 505,
+                      510, 519, 540, 560, 625, 812, 899, 900, 975, 1200}) {
+        label("spells", "header target spacing", width);
+        auto header = frame(app, reader::viewport(width, 710, 1));
+        const auto clock = header.find("spell.rewind");
+        const auto* home = header.find("site.home");
+        const auto* search = header.find("docs.search");
+        CHECK(clock && clock->bounds.w >= 86 && home && search);
+        for (const auto& c : header.controls) {
+            if (!inside(c.bounds, d.geometry().header)) {
+                continue;
+            }
+            for (const auto& b : header.controls) {
+                if (c.name != b.name) {
+                    CHECK(intersect(c.bounds, b.bounds).empty());
+                }
+            }
+        }
+    }
+    const auto initial = frame(app, desk);
+    const auto column = d.geometry().column_x;
+    const auto content = d.geometry().content;
+    const auto origin = d.link_rect(0);
+    const auto layouts = d.layouts();
+    CHECK(initial.find("spell.rewind"));
+    for (const auto* name : {"spell.fire", "spell.frost", "spell.bolt", "spell.void"}) {
+        CHECK(ui.focus("docs.spells") && app.input({EventKind::accept}));
+        frame(app, desk);
+        CHECK(d.book() && ui.focus(name) && app.input({EventKind::accept}));
+        CHECK(!d.book());
+        d.advance(350);
+        const auto view = frame(app, desk);
+        CHECK(d.spells().count() && d.animating());
+        CHECK(d.layouts() == layouts && d.link_rect(0) == origin);
+        CHECK(view.find("spell.rewind") && view.find("spell.rewind")->enabled);
+    }
+    CHECK(d.spells().count() == 4);
+    const Point target{column + 21, content.y + 99};
+    (void)app.input({EventKind::down, target, 1});
+    (void)app.input({EventKind::move, {target.x, target.y - 70}, 1});
+    (void)app.input({EventKind::up, {target.x, target.y - 70}, 1});
+    CHECK(d.spells().count() == 4);
+    d.advance(3000);
+    CHECK(!d.animating());
+    auto v = frame(app, reader::viewport(320, 568, 2));
+    press(app, middle(v, "spell.rewind"));
+    CHECK(d.spells().rewinding());
+    d.advance(120);
+    CHECK(d.animating());
+    d.advance(4600);
+    v = frame(app, desk);
+    CHECK(!d.spells().count() && !d.animating());
+    CHECK(v.find("spell.rewind") && d.link_rect(0) == origin);
+}
+
+void spell_timeline() {
+    using reader::Spell;
+    reader::Spells history;
+    const Point p{211, 413};
+    const auto base = rgb(0xabcde0);
+    const Point test{198, 416};
+    history.cast(Spell::fire, p, 34, false);
+    history.advance(520);
+    const auto posed = history.pose(test, 31, base);
+    CHECK(posed.delta != Point{} && posed.angle != 0 && posed.ink != base);
+    history.cast(Spell::frost, p, 36, false);
+    history.advance(550);
+    CHECK(history.pose(test, 31, base).delta != posed.delta);
+    history.rewind(false);
+    history.advance(550);
+    const auto earlier = history.pose(test, 31, base);
+    CHECK(earlier.delta == posed.delta && earlier.angle == posed.angle && earlier.ink == posed.ink);
+    history.advance(UINT32_MAX);
+    CHECK(!history.count() && history.pose(test, 31, base).ink == base);
+    history.cast(Spell::bolt, p, 51, true);
+    const auto reduced = history.pose(test, 31, base);
+    CHECK(!history.animating() && reduced.ink != base);
+    history.cast(Spell::abyss, {460, 500}, 73, false);
+    CHECK(history.pose(test, 31, base).delta == reduced.delta);
+    history.rewind(true);
+    CHECK(!history.count() && !history.animating());
+
+    // Reduced motion skips autoplay. A timestamp still inspects the same
+    // frozen frame that a reader who paused the moving example would see.
+    history.cast(Spell::fire, p, 34, true);
+    history.seek(520);
+    history.advance(500);
+    const auto frozen = history.pose(test, 31, base);
+    CHECK(!history.animating() && history.time() == 520);
+    CHECK(frozen.delta == posed.delta && frozen.angle == posed.angle && frozen.ink == posed.ink);
+    history.rewind(true);
+    CHECK(!history.count() && !history.animating());
+
+    // A second impact on a fallen letter must start at its current pose.
+    // Scrub across the handoff in both directions, one millisecond at a time.
+    history.cast(Spell::fire, p, 34, false);
+    history.advance(1380);
+    const auto fallen = history.pose(test, 31, base);
+    CHECK(fallen.delta.y > 80);
+    history.cast(Spell::frost, p, 34, false);
+    auto last = fallen;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int ms = 0; ms < 500; ++ms) {
+            history.advance(1);
+            const auto now = history.pose(test, 31, base);
+            CHECK(std::abs(now.delta.x - last.delta.x) < 2);
+            CHECK(std::abs(now.delta.y - last.delta.y) < 2);
+            CHECK(std::abs(now.angle - last.angle) < .05f);
+            last = now;
+        }
+        if (pass == 0) {
+            CHECK(last.delta != fallen.delta);
+            history.rewind(false);
+        }
+    }
+    CHECK(last.delta == fallen.delta && last.angle == fallen.angle);
+}
+
+// Compare the draw lists of the actual caster, clock and effect, including
+// colors and texture coordinates. A replacement animation with the same
+// endpoint would still fail at all of the intervening frames.
+void reversible_frames(Ui& forward_ui, Ui& reverse_ui) {
+    using reader::Spell;
+    using reader::Spells;
+    label("spells", "draw lists in both directions");
+    const auto port = reader::viewport(1280, 800, 1);
+    const auto render = [&](Ui& ui, const Spells& spells) {
+        const Rect sky{0, 0, 760, 265};
+        const auto error = compose(ui, port, 3, reader::atlas::white, [&] {
+            reader::Playground::cover(ui, sky, 1, spells);
+            reader::Lesson::dial(ui, {0, 350, 760, 218}, spells);
+            spells.effects(ui, {}, port.screen, 1, reader::Playground::wand(sky, 1), {}, {}, {});
+        });
+        CHECK(error == Error::ok);
+        return ui.view();
+    };
+    forward_ui.cancel();
+    for (const auto kind : {Spell::fire, Spell::frost, Spell::bolt, Spell::abyss}) {
+        Spells run;
+        run.cast(kind, {151, 132}, 41, false, Spells::Source::wand);
+        for (uint32_t t : {47u, 132u, 231u, reader::timing(kind).impact_ms, 508u, 702u, 1100u}) {
+            auto forward = run;
+            forward.advance(t);
+            auto reverse = run;
+            reverse.advance(reverse.end());
+            reverse.rewind(false);
+            reverse.advance(reverse.end() - t);
+            CHECK(reverse.rewinding() && forward.time() == reverse.time());
+            const auto a = render(forward_ui, forward);
+            const auto b = render(reverse_ui, reverse);
+            CHECK(!a.quads.empty() && a.quads.size() == b.quads.size() &&
+                  a.batches.size() == b.batches.size());
+            for (size_t i = 0; i < a.quads.size(); ++i) {
+                const auto& x = a.quads[i];
+                const auto& y = b.quads[i];
+                CHECK(x.xy == y.xy && x.uv == y.uv && x.top == y.top && x.bottom == y.bottom);
+            }
+            for (size_t i = 0; i < a.batches.size(); ++i) {
+                const auto& x = a.batches[i];
+                const auto& y = b.batches[i];
+                CHECK(x.clip == y.clip && x.first == y.first && x.count == y.count && x.page == y.page);
+            }
+        }
+    }
+    // A trip and its return share a map, including all the beacon marks.
+    // Only the controls outside the map describe the direction of travel.
+    reader::Playground trip;
+    trip.open(reader::Demo::waystone, false);
+    CHECK(trip.intent("demo.reef", false) && trip.intent("demo.travel", false));
+    const auto island = [&](Ui& ui, const reader::Playground& model) {
+        const Rect box{0, 0, 760, 276};
+        CHECK(compose(ui, port, 3, reader::atlas::white, [&] { model.paint(ui, box, 1, false); }) ==
+              Error::ok);
+        const auto view = ui.view();
+        size_t first = view.quads.size(), end = 0;
+        for (const auto& batch : view.batches) {
+            if (batch.clip.w < box.w && batch.clip.h == box.h) {
+                first = std::min(first, size_t(batch.first));
+                end = batch.first + batch.count;
+            }
+        }
+        CHECK(first < end);
+        return view.quads.subspan(first, end - first);
+    };
+    const auto empty = island(forward_ui, trip).size();
+    for (uint32_t t : {1u, 175u, 375u, 501u, 740u}) {
+        auto forward = trip, reverse = trip;
+        forward.advance(t);
+        reverse.advance(750);
+        reverse.rewind_trip(false);
+        reverse.advance(750 - t);
+        const auto a = island(forward_ui, forward);
+        const auto b = island(reverse_ui, reverse);
+        CHECK(a.size() == b.size());
+        if (t == 375) {
+            CHECK(a.size() > empty);
+        }
+        for (size_t i = 0; i < a.size(); ++i) {
+            CHECK(a[i].xy == b[i].xy && a[i].uv == b[i].uv && a[i].top == b[i].top &&
+                  a[i].bottom == b[i].bottom);
+        }
+    }
+    // Long takes accelerate through the middle with bounded total time.
+    Spells run;
+    for (size_t i = 0; i < Spells::limit; ++i) {
+        run.cast(Spell::abyss, {100, 125}, uint32_t(i), false);
+        run.advance(2000);
+    }
+    CHECK(run.full() && run.time() > 13000);
+    run.rewind(false);
+    for (int i = 0; i < 4600; ++i) {
+        const auto t = run.time();
+        run.advance(1);
+        CHECK(run.time() < t && t - run.time() <= 5);
+    }
+    CHECK(!run.count() && !run.animating());
+}
+
+void spell_limits(App& app, const std::vector<std::byte>& article) {
+    auto& d = app.app.docs;
+    auto& ui = app.app.ui;
+    const auto desk = reader::viewport(1280, 800, 1);
+    const auto phone = reader::viewport(390, 844, 1);
+    label("spells", "reflow, cancellation and capacity");
+    CHECK(load(app, article) == Fault::none);
+    auto v = frame(app, desk);
+    press(app, middle(v, "docs.spells"));
+    v = frame(app, desk);
+    press(app, middle(v, "spell.fire"));
+    d.advance(280);
+    v = frame(app, desk);
+    const auto first = d.spells().strikes().front();
+    frame(app, phone);
+    CHECK(d.offset() == 0);
+    const auto moved = d.spells().strikes().front();
+    CHECK(first.byte == moved.byte && first.at != moved.at);
+    frame(app, desk);
+    CHECK(d.spells().strikes().front().at == first.at);
+    const auto pos = d.geometry().content.center();
+    (void)app.input({EventKind::down, pos, 11});
+    (void)app.input({EventKind::cancel});
+    (void)app.input({EventKind::up, pos, 11});
+    CHECK(d.spells().count() == 1);
+    press(app, pos);
+    CHECK(d.spells().count() == 2);
+    for (size_t i = 2; i < reader::Spells::limit; ++i) {
+        v = frame(app, desk);
+        press(app, middle(v, "docs.spells"));
+        v = frame(app, desk);
+        press(app, middle(v, i % 2 ? "spell.void" : "spell.frost"));
+    }
+    d.advance(210);
+    v = frame(app, desk);
+    press(app, middle(v, "docs.spells"));
+    v = frame(app, desk);
+    CHECK(d.spells().full() && !v.find("spell.fire")->enabled && !ui.focus("spell.fire"));
+    CHECK(!v.find("spell.aim") && v.find("spell.rewind")->enabled);
+    press(app, middle(v, "spell.rewind"));
+    d.advance(91);
+    frame(app, desk);
+    CHECK(d.spells().rewinding());
+    d.reduce_motion(true);
+    frame(app, desk);
+    CHECK(!d.spells().count() && !d.animating());
+    d.reduce_motion(false);
+}
+
+void aiming(App& app, const std::vector<std::byte>& overview) {
+    auto& d = app.app.docs;
+    auto& ui = app.app.ui;
+    label("spells", "keyboard targeting and escape");
+    CHECK(load(app, overview) == Fault::none);
+    const auto desk = reader::viewport(1280, 800, 1);
+    auto v = frame(app, desk);
+    CHECK(ui.focus("spell.bolt"));
+    CHECK(app.input({EventKind::above}));
+    CHECK(app.input({EventKind::right}));
+    CHECK(app.input({EventKind::below}));
+    v = frame(app, desk);
+    CHECK(ui.focused().view() == "spell.bolt");
+    CHECK(d.key(Key::escape) && !d.spells().count());
+    CHECK(app.input({EventKind::above}));
+    (void)app.input({EventKind::move, {600, 438}, 1});
+    CHECK(!d.key(Key::escape));
+    CHECK(ui.focus("spell.bolt") && app.input({EventKind::above}));
+    (void)app.input({EventKind::cancel});
+    CHECK(!d.key(Key::escape));
+    CHECK(ui.focus("spell.bolt"));
+    CHECK(app.input({EventKind::above}));
+    for (int i = 0; i < 4; ++i) {
+        CHECK(app.input({EventKind::below}));
+    }
+    CHECK(app.input({EventKind::accept}));
+    const auto& hits = d.spells().strikes();
+    CHECK(hits.size() == 1 && hits[0].at.y > 360);
+    v = frame(app, desk);
+    CHECK(!d.key(Key::escape));
+    CHECK(!ui.focus("spell.aim")); // The demo controls cover the center.
+    v = frame(app, reader::viewport(1280, 1200, 1));
+    CHECK(ui.focus("spell.aim"));
+    CHECK(app.input({EventKind::accept}) && d.spells().count() == 2);
+    (void)app.input({EventKind::cancel});
+    // Neither a horizontal swipe nor dragging a scrollable area can cast.
+    Point start{520, 625};
+    press(app, start);
+    CHECK(d.spells().count() == 3);
+    (void)app.input({EventKind::down, start, 1});
+    (void)app.input({EventKind::up, {start.x + 50, start.y}, 1});
+    CHECK(d.spells().count() == 3);
+    // The hero fills the viewport on some landscape phones. Even with no
+    // text visible, the player should get a burst and a way to rewind it.
+    d.scroll_to(116);
+    v = frame(app, reader::viewport(812, 320, 1));
+    if (!v.find("spell.fire")) {
+        press(app, middle(v, "docs.spells"));
+        v = frame(app, reader::viewport(812, 320, 1));
+    }
+    press(app, middle(v, "spell.fire"));
+    CHECK(d.spells().count() == 4);
+    CHECK(d.offset() == 116);
 }
 
 // Keyboard, wheel, drag, click, Tab order, the phone menu and relayout, all
@@ -693,9 +1400,17 @@ int main(int argc, char** argv) {
 
     // contract() builds its malformed pages on the heap. Nothing after it may allocate.
     contract(*app);
+    auto reverse_ui = std::make_unique<Ui>();
     const auto start = allocations;
     fuzz(*app, smallest.second, scratch, smallest.first.c_str());
     pages(*app, all);
+    playground(*app, find("index"), find("tutorial"), find("accessibility"), find("fx-library"));
+    catalogue(*app, find("fx-library"), find("combat-fx"));
+    spells(*app, find("project"));
+    spell_timeline();
+    reversible_frames(app->app.ui, *reverse_ui);
+    spell_limits(*app, find("project"));
+    aiming(*app, find("index"));
     input(*app, find("project"));
     CHECK(allocations == start);
 

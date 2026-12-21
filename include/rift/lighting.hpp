@@ -19,8 +19,9 @@ struct Light {
 };
 inline constexpr size_t light_limit = 8;
 
-// Build one rig per view. A disabled rig preserves the original tint exactly.
-// Prepare lights before sampling. An invalid rig rejects its draw transaction.
+// Build one rig per view. A default rig has no sky or lights.
+// An invalid rig makes sample() return the base tint, but image() and
+// pools() reject the frame. Check add() before drawing.
 class Rig {
   public:
     Rig() = default;

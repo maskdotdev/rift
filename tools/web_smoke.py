@@ -46,6 +46,42 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+def check_accessibility(page, expect):
+    # Navigate the exported game entirely through the browser's control tree.
+    # Stale controls, double activation and a keyboard trap are all failures.
+    inventory = page.get_by_role("button", name="Open inventory", exact=True)
+    assert inventory.count() == 1, "web export exposes only a canvas"
+    status = page.locator("#game-status")
+    assert "Warden" in status.text_content() and "86" in status.text_content()
+    page.evaluate("window.firstInventory = document.querySelector('[data-rift-id=\"pack.open\"]')")
+    page.keyboard.press("Tab")
+    expect("s.ui.navigation && document.activeElement.dataset.riftId === s.ui.focus")
+    inventory.focus()
+    expect("s.ui.focus === 'pack.open' && s.ui.navigation")
+    page.keyboard.press("Enter")
+    expect("s.page === 'pack' && s.ui.focus === 'gear.ring'")
+    assert inventory.count() == 0
+    ring = page.get_by_role("button", name="Oathkeeper", exact=True)
+    assert ring.get_attribute("aria-pressed") == "true"
+    assert ring.evaluate("button => button === document.activeElement")
+    assert "Oathkeeper" in status.text_content() and "+9 strike damage" in status.text_content()
+    assert page.evaluate("!firstInventory.isConnected")
+    page.evaluate("firstInventory.click()")
+    expect("s.page === 'pack' && s.ui.focus === 'gear.ring'")
+    close = page.get_by_role("button", name="Close inventory", exact=True)
+    close.focus()
+    expect("s.ui.focus === 'pack.close'")
+    page.keyboard.press("Space")
+    expect("s.page === 'field' && s.ui.focus === 'pack.open'")
+    assert inventory.evaluate("button => button === document.activeElement && firstInventory !== button")
+    # Native clicks from assistive technology do not need a key or pointer event.
+    inventory.evaluate("button => button.click()")
+    expect("s.page === 'pack'")
+    close.evaluate("button => button.click()")
+    expect("s.page === 'field'")
+    page.locator("#canvas").focus()
+
+
 def check_lab(page, expect, capture, tap, center):
     expect("s.scene === 'Orbit' && s.workload === 4096 && s.samples >= 10 && s.fps > 0")
     capture("lab-orbit")
@@ -223,6 +259,7 @@ def smoke(root: Path, evidence: Path, lab: bool = False):
 
             expect("s.page === 'field' && s.ui.batches === 2")
             capture("web-field")
+            check_accessibility(page, expect)
             page.keyboard.press("b")
             expect("s.page === 'pack' && s.ui.focus === 'gear.ring'")
             capture("web-pack")
@@ -246,14 +283,18 @@ def smoke(root: Path, evidence: Path, lab: bool = False):
             capture("web-landscape")
             tap("act.ward")
             expect("s.ward")
+            assert "Ward will block" in page.locator("#game-status").text_content()
             tap("act.ember")
             expect("s.hero === 86 && s.foe === 132 && s.turns === 1")
             for i in range(5):
                 tap("act.strike")
                 expect(f"s.turns === {i + 2}")
             expect("s.foe === 0")
+            assert "Open the chest" in page.locator("#game-status").text_content()
+            assert page.get_by_role("button", name="Open chest", exact=True).count() == 1
             tap("chest")
             expect("s.page === 'reward'")
+            assert "sunstone" in page.locator("#game-status").text_content()
             capture("web-reward")
             tap("run.again")
             expect("s.page === 'field' && s.turns === 0")

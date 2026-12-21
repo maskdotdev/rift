@@ -7,11 +7,23 @@
 #include "game.hpp"
 #endif
 #include <rift/textures.hpp>
+#if defined(__APPLE__) && !defined(RIFT_LIVE)
+#include "apple_access.hpp"
+#elif defined(__ANDROID__) && !defined(RIFT_LIVE)
+#include "android_access.hpp"
+#endif
 #ifdef __EMSCRIPTEN__
+#include "../accessible.hpp"
 #include <emscripten/emscripten.h>
+#include <rift/agent.hpp>
 // Runtime initialization precedes window creation, texture upload and drawing.
 EM_JS(void, rift_ready, (), { Module['riftReady'](); });
 EM_JS(void, rift_failed, (), { Module['riftFailed'](); });
+EM_JS(void, rift_controls, (const char* data, unsigned generation), {
+    Module['riftControls'](data ? JSON.parse(UTF8ToString(data)) : null, generation);
+});
+EM_JS(void, rift_focus, (const char* name), { Module['riftFocus'](UTF8ToString(name)); });
+EM_JS(void, rift_status, (const char* text), { Module['riftStatus'](UTF8ToString(text)); });
 #endif
 #include <rift/inbox.hpp>
 
@@ -47,6 +59,16 @@ struct Runtime final {
 #endif
     bool dirty = true, paused = false, reset_pending = false;
     bool interrupted = true;
+#if defined(__EMSCRIPTEN__) || ((defined(__APPLE__) || defined(__ANDROID__)) && !defined(RIFT_LIVE))
+    host::AccessibleControls access;
+#endif
+#if defined(__APPLE__) && !defined(RIFT_LIVE)
+    sdl::AppleAccess apple;
+#elif defined(__ANDROID__) && !defined(RIFT_LIVE)
+    sdl::AndroidAccess android;
+#elif defined(__EMSCRIPTEN__)
+    Name announced_focus{};
+#endif
     const char* snapshot = nullptr;
     // Captures and manually stepped previews must start from the same pose
     // as a replay, regardless of startup time or the speed of the host.
@@ -64,6 +86,9 @@ struct Runtime final {
     bool handle(const SDL_Event& event);
     bool iterate();
     ~Runtime() {
+#if defined(__APPLE__) && !defined(RIFT_LIVE)
+        apple.detach();
+#endif
         if (pad) {
             SDL_CloseGamepad(pad);
         }
@@ -186,6 +211,18 @@ bool Runtime::iterate() {
         stick.reset();
         game.ui().cancel();
     }
+#if defined(__EMSCRIPTEN__) || ((defined(__APPLE__) || defined(__ANDROID__)) && !defined(RIFT_LIVE))
+#if defined(__ANDROID__)
+    if (paused || events.cancel) {
+        android.cancel();
+    } else {
+        android.receive(access, game.ui());
+    }
+#endif
+    if (paused || events.cancel) {
+        access.cancel();
+    }
+#endif
     dirty |= events.redraw || reset_pending;
     const auto now = SDL_GetTicks();
     auto elapsed = uint32_t(std::min<uint64_t>(now - last_ms, 100));
@@ -234,6 +271,15 @@ bool Runtime::iterate() {
     const bool focused = pad && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS);
     const bool moved = rift::sdl::sample(focused ? pad : nullptr, stick, now, direction);
     dirty |= moved || held != stick.held();
+#if defined(__EMSCRIPTEN__) || ((defined(__APPLE__) || defined(__ANDROID__)) && !defined(RIFT_LIVE))
+    // A device event takes precedence over a queued accessibility action.
+    if (events.count || moved) {
+        access.cancel();
+    } else if (access.dispatch(game.client)) {
+        stick.reset();
+        dirty = true;
+    }
+#endif
     if (animating()) {
 #ifndef RIFT_LIVE
         if (!cadence.due(game.client.app, elapsed, dirty || events.count || moved)) {
@@ -310,11 +356,37 @@ bool Runtime::iterate() {
         game.presented(interrupted);
         interrupted = false;
     }
-#ifdef __EMSCRIPTEN__
+#if defined(__APPLE__) && !defined(RIFT_LIVE)
+    apple.publish();
+    if (access.update_status(game.client.app)) {
+        apple.announce(access.status());
+    }
+#elif defined(__ANDROID__) && !defined(RIFT_LIVE)
+    const bool changed = access.publish(game.ui());
+    const bool feedback = access.update_status(game.client.app);
+    android.publish(game.ui(), port.scale, access.status(), changed, feedback);
+#elif defined(__EMSCRIPTEN__)
     static bool announced = false;
     if (!announced) {
         rift_ready();
         announced = true;
+    }
+    // No polling or serialization on ordinary animation frames. This works
+    // even for a project whose custom inspection document omits the UI.
+    const auto& ui = game.ui();
+    const bool changed = access.publish(ui);
+    if (changed) {
+        static std::array<char, agent::snapshot_bytes> buffer{};
+        const auto data = agent::inspect(ui, port.scale, buffer);
+        rift_controls(data.empty() ? nullptr : data.data(), access.generation());
+    }
+    const auto focus = ui.navigation() ? ui.focused() : Name{};
+    if (changed || focus != announced_focus) {
+        announced_focus = focus;
+        rift_focus(focus.data.data());
+    }
+    if (access.update_status(game.client.app)) {
+        rift_status(access.status());
     }
 #endif
     dirty = false;
@@ -343,6 +415,14 @@ SDL_AppResult error() {
 
 #ifdef __EMSCRIPTEN__
 static Runtime* live = nullptr;
+extern "C" EMSCRIPTEN_KEEPALIVE bool rift_control(unsigned generation, unsigned index, bool press) {
+    return live && !live->paused && live->access.request(live->game.ui(), generation, index, press);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void rift_cancel_control() {
+    if (live) {
+        live->access.cancel();
+    }
+}
 extern "C" EMSCRIPTEN_KEEPALIVE const char* rift_inspect() {
     static project::Snapshot snapshot;
     if (!live || live->game.ui().view().revision == 0) {
@@ -449,7 +529,11 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
         rt->controllers();
     }
     rt->last_ms = SDL_GetTicks();
-#ifdef __EMSCRIPTEN__
+#if defined(__APPLE__) && !defined(RIFT_LIVE)
+    if (!rt->snapshot && !rt->apple.attach(rt->window, rt->access, rt->game.ui())) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "This video driver has no Apple accessibility view");
+    }
+#elif defined(__EMSCRIPTEN__)
     live = rt;
 #endif
     return SDL_APP_CONTINUE;

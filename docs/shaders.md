@@ -82,12 +82,14 @@ current render target are outside this contract.
 
 ## Frame and resource lifetime
 
-- Register one nonempty table per shaded frame, before selecting a slot.
-  A frame supports up to 32 materials and the host supports up to 16 programs.
-  `Ui` validates every value and copies the table into the inactive bank.
-- An invalid slot, invalid program index, nonfinite parameter or shaded
-  batch without a texture rejects the candidate with `Error::material`.
-  A solid shape can use the white image declared at `Ui::begin`.
+- Call `Ui::materials` once before selecting a nonzero slot. Rift validates
+  the whole table before copying it into the inactive bank. A second call
+  in the same frame, an empty table, more than 32 materials or a program
+  count above 16 rejects the frame with `Error::material`.
+- The same error applies to an invalid slot, a program index outside
+  1 through the declared count, a nonfinite parameter or a shaded batch on
+  texture page zero. To shade a solid shape, pass a white image from a
+  nonzero page to `Ui::begin`.
 - Adjacent quads can batch when page, clip and material all match.
   `View::materials` and `Batch::material` belong to the same published
   frame. A host must finish reading it before the next successful finish.

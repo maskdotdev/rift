@@ -117,7 +117,7 @@ void actors(App& app, Layout l, bool active) {
     const Rect foe = square({right.x, right.y - foe_size * .43f}, foe_size);
     State s{};
     if (active) {
-        s = u.control(m.foe ? "enemy" : "chest", m.foe ? "Strike the Warden" : "Claim relic", foe,
+        s = u.control(m.foe ? "enemy" : "chest", m.foe ? "Strike the Stone Warden" : "Open chest", foe,
                       Role::target);
     }
     u.image(centered(left, hero_size * 1.2f, 39 * scale), glow, rgb(0x04131c, 238));

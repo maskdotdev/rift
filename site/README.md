@@ -1,4 +1,4 @@
-# The Rift homepage
+# The Rift showcase and documentation
 
 The homepage and the six [Performance Lab](../docs/performance-lab.md) scenes run in
 one WebAssembly instance. Select the eclipse for a short acceleration, open any
@@ -11,10 +11,52 @@ the repository becomes a page with a sidebar, contents and copyable code.
 Following a documentation link swaps the page in place, and Back returns to
 the same scroll position.
 
+## Play with a page
+
+Open [Rewind a spell](../docs/tutorial.md#rewind-a-spell) and click **Fire**
+in the first sentence. The word launches the spell at the heading. Tap another
+word and watch the line break apart. Turn the clock face, drag the timeline or
+choose **318 ms** and **601 ms** to compare two moments. **Copy** pauses the
+spell and copies a C++ function with the current age as its default argument.
+
+The overview, tutorial and FX guide have **Fire**, **Frost**, **Bolt** and
+**Void** in the article. Elsewhere, open **Spells** in the header. With a
+spell focused, press Up to aim, move with the arrow keys or D-pad, then press
+Enter or the south button to cast. Escape cancels aiming. The header's
+**Rewind** runs up to eight casts backward. Press it again to finish immediately.
+The longest sequences speed up in the middle to finish within 4.6 seconds.
+Changing articles clears the history.
+
+- The overview's mage casts at the page title. The [FX library](../docs/fx-library.md) runs all 50 Starfall
+  effects. The arrows step between effects and the name jumps to the next
+  pack. [Combat FX](../docs/combat-fx.md) focuses on the seven combat effects.
+  Use **Peak** to freeze the effect or **Pause** to catch a different pose.
+  **Code** shows the cue that produced that frame. **Copy C++** includes
+  the header and a function that accepts the caller's mark buffer.
+- [Build your first game](../docs/tutorial.md) has a three-stop version of
+  Waystone. Choose Reef, Travel, halfway and Rewind in the first paragraph.
+  The [beacon](reader/beacon.hpp) runs on the same clock as the marker.
+  [Light the destination](../docs/tutorial.md#light-the-destination) adds
+  the same effect to the starter.
+  In [Change a rule while it runs](../docs/tutorial.md#change-a-rule-while-it-runs),
+  switch from 750 to 400 ms and run the timing check. Change the wait to 399 ms
+  and try again. The check runs on a fresh island and leaves your own trip intact.
+- [Accessibility](../docs/accessibility.md) lets you raise a shield, disable
+  the button and check that it keeps its selection.
+
+Use **Search documentation** or Command/Ctrl+K to find sections, code or API
+names. The browser loads the section index on first use and searches locally.
+Use **Text view** for selectable text, browser Find and text resizing. The
+current section travels with you when you switch views. A reduced-motion
+preference starts scenes paused and applies the result of a spell or trip
+immediately. The timestamps and slider still show individual frames, and
+**Play spell** starts playback. The article text, links, copy results and
+printed page stay intact.
+
 ## Run locally
 
 Use the repo's [Emscripten setup](../docs/targets.md), CMake, Ninja, Python 3.12+
-and libwebp's `cwebp`. Run these commands from the repository root.
+and libwebp's `cwebp` and `webpmux`. Run these commands from the repository root.
 
 ```sh
 python3 site/build.py
@@ -49,7 +91,7 @@ Only `out/site/public` belongs on a web server.
   fits in one batch. The three lossless WebP regions occupy the original atlas
   coordinates.
 - After the first frame, a visible page preloads Vault's artwork at low priority
-  during browser idle time. Browsers without `requestIdleCallback` use a 500 ms
+  during browser idle time, with a 2.5 second deadline. Browsers without `requestIdleCallback` use a 500 ms
   delay. Data saver defers the download until Vault opens. An early visit starts
   the load immediately or shares the one in progress. A failed background load
   retries on the next visit. The `rift-vault-ready` mark follows the texture upload.
@@ -65,8 +107,12 @@ Only `out/site/public` belongs on a web server.
   Without WebGL 2 or JavaScript the HTML is the page. The reader validates every
   page before showing it and keeps the previous page if one is rejected. Layout
   runs only when the page, the column width or the phone breakpoint changes.
-  [tests/reader.cpp](../tests/reader.cpp) covers layout, links, focus, scrolling,
-  corrupt pages and allocation counts natively.
+  [reader.mjs](reader.mjs) connects the keyboard, search dialog and native HTML
+  controls to the published view. [spells.cpp](reader/spells.cpp) stores a
+  source byte and a time per impact. Each letter's pose is derived from those
+  values, so reflow can move the impact and rewind can retrace its path.
+  [tests/reader.cpp](../tests/reader.cpp) covers every page, the examples, spell
+  timing, keyboard targeting, corrupt pages and allocation counts natively.
 - Call `window.rift.inspect()` to inspect the submitted frame, including the lab
   controls, timing, page and Wasm memory. It returns `null` during a transition or
   while a changed model is waiting for a new frame. The loading and error states
@@ -81,6 +127,7 @@ The local Worker adds cross-origin isolation for higher resolution timings.
 ```sh
 python3 site/test.py
 python3 site/test.py --chrome --url http://127.0.0.1:8317/
+python3 site/test.py --axe /path/to/axe.min.js
 python3 site/measure.py http://127.0.0.1:8317/ --samples 600 > out/site/web.json
 python3 site/measure.py http://127.0.0.1:8317/ --samples 600 --high > out/site/web-high.json
 python3 site/measure.py http://127.0.0.1:8317/ --docs > out/site/docs.json
@@ -95,16 +142,29 @@ measurements. Initial bytes count decoded response bodies for the homepage. The
 `vault_art` entry reports the deferred bytes, request count and timing separately.
 Startup is one local navigation to the first submission.
 
-Documentation pages draw only after input. With `--docs` the probe sends one
-wheel step per display frame through the API reference at 1280×720 and samples
-the same callback. A second instance of the release module, without WebGL, then
+The tests also compile a copied C++20 effect with `CXX` (default `c++`).
+The optional `--axe` takes a local axe-core bundle for automated accessibility
+checks. Test the keyboard and a screen reader separately.
+
+The reader sleeps between inputs when no visible example or spell is moving.
+With `--docs` the probe scrolls the API reference and runs the FX library scene.
+It casts four spells and Rewind on the overview and again in the tutorial with
+the clock and timeline visible. It measures the same submission callback at
+1280×720. The input driver runs outside the callback timing.
+A second instance of the release module, without WebGL,
 times opening the API reference, the tutorial and the project guide, building a
 frame at evenly spaced scroll positions, and laying out again at alternating widths.
 At 1280×720 the column is at its widest for both widths, so it reports no relayouts.
 
 The fixed 6 MiB Wasm memory includes both UI banks, the lab model, scene, snapshot
 buffer, the reader's two 192 KiB page buffers and layout storage, stack and vertex
-staging. Separately, the renderer requests 4 MiB for the
-RGBA atlas and 1,130,496 bytes for vertex and index buffers. Browser, decoded images,
-framebuffers and driver overhead add to that. Drawing resolution is limited to
-2× CSS dimensions and approximately 4.2 million pixels.
+staging. Separately, the renderer requests 1,130,496 bytes for vertex and index
+buffers. The lab uses a 4 MiB RGBA atlas. The reader uses a 2048×1536
+single-channel text mask (3 MiB of texels before driver overhead), a
+1.5 MiB Starfall atlas and up to eight 960-pixel-wide RGBA previews for
+the current article. Following a figure link opens the full original.
+Switching articles releases the previous preview textures. Browser, decoded images,
+framebuffers and driver overhead add to that. The reader draws at display
+resolution up to 3× CSS dimensions and 16,777,216 pixels, subject to WebGL
+limits. It filters text separately from nearest-sampled pixel art. The lab
+keeps its 2× and 4,194,304-pixel limits.

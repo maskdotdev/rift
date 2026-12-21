@@ -39,6 +39,12 @@ python3 tests/hot_reload.py --android emulator-5554
 python3 tests/android.py
 ```
 
+For the default example, `python3 tests/android.py --accessibility emulator-5554`
+also installs the debug APK and a test APK on the named local emulator.
+It activates inventory, equipment, combat and restart through Android's
+accessibility service and checks roles, disabled actions and game status.
+The [accessibility guide](accessibility.md) covers manual screen-reader checks.
+
 The headless test stops a combat effect at 250 ms, compares its semantic
 state and PNG bytes with an independent replay and checks that only an
 explicit clock step advances the image.

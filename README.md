@@ -4,9 +4,10 @@ Build 2D and 2.5D game interfaces in C++20. Run one project on a desktop,
 in a browser and in mobile previews. Change the game while playing it. Inspect
 controls, replay input and capture frames from the command line.
 
-[Quick start](#start-here) · [Performance Lab](#performance-lab) ·
+[Build your first game](docs/tutorial.md) · [Rewind a spell](docs/tutorial.md#rewind-a-spell) ·
+[All 50 effects](docs/fx-library.md) · [Quick start](#start-here) · [Performance Lab](#performance-lab) ·
 [Project guide](docs/project.md) · [Agent commands](docs/agents.md) ·
-[Build targets](docs/targets.md)
+[Build targets](docs/targets.md) · [Accessibility](docs/accessibility.md)
 
 ![The Amber Gate rendered by Rift on Metal](docs/evidence/encounter.jpg)
 

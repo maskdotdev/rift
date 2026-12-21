@@ -11,16 +11,28 @@
   body { margin:0; overflow:hidden }
   /* SDL temporarily sets inline 1px dimensions when recreating a high-DPI window. */
   #canvas { display:block; width:100vw !important; height:100dvh !important; outline:0; touch-action:none }
+  #controls { position:fixed; inset:0; pointer-events:none }
+  #game-status { position:absolute; top:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  #controls button { position:absolute; pointer-events:none; border:0; padding:0; background:none;
+                     overflow:hidden; color:transparent; forced-color-adjust:none; outline:none }
+  #controls button:focus-visible, #canvas:focus-visible {
+    outline:3px solid #fff; outline-offset:-4px; box-shadow:inset 0 0 0 6px #08121c }
+  @media (forced-colors:active) { #controls button:focus-visible { outline-color:Highlight } }
   #status { position:fixed; inset:0; display:grid; place-content:center; padding:5vh 6vw;
             background:#09191f; text-align:center; line-height:1.5; text-wrap:balance;
             font:500 clamp(15px,2vw,22px)/1.5 system-ui,sans-serif; color:#fff4d0 }
   #status[hidden] { display:none }
 </style>
 <canvas id="canvas" aria-label="@RIFT_TITLE@. Use arrows and Enter, or tap targets." tabindex="0"></canvas>
+<div id="controls" role="group" aria-label="@RIFT_TITLE@ controls"></div>
+<p id="game-status" role="status" aria-atomic="true"></p>
 <div id="status" role="status">To play @RIFT_TITLE@, open this file directly in a browser like Safari or Chrome with JavaScript enabled.</div>
 <script>
   const canvas = document.getElementById('canvas');
   const statusNode = document.getElementById('status');
+  const controls = document.getElementById('controls');
+  const targets = new Map();
+  let mirroring = false, followFocus = false;
   let phase = 'loading';
   statusNode.textContent = 'Opening ' + document.title + '…';
   const help = 'Open this file directly in a browser like Safari or Chrome with WebAssembly and WebGL 2 enabled.';
@@ -33,6 +45,8 @@
     if (phase === 'failed') return;
     clearTimeout(startupTimer);
     phase = 'failed';
+    controls.replaceChildren();
+    targets.clear();
     statusNode.hidden = false;
     statusNode.textContent = reason + ' ' + help;
   };
@@ -46,6 +60,55 @@
     fail('The graphics context was lost. Reload to try again.');
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
+  // Keep native Tab order, including the exit from the game. A browser button
+  // owns its Enter/Space sequence so SDL cannot deliver a second activation.
+  for (const type of ['keydown', 'keyup', 'keypress']) {
+    window.addEventListener(type, e => {
+      if (e.key === 'Tab' || (controls.contains(e.target) && ['Enter', ' '].includes(e.key))) {
+        e.stopImmediatePropagation();
+        if (e.repeat && e.key !== 'Tab') e.preventDefault();
+      }
+    }, true);
+  }
+  window.addEventListener('blur', () => Module._rift_cancel_control?.());
+  canvas.addEventListener('pointerdown', () => canvas.focus({preventScroll:true}));
+  function publishControls(view, generation) {
+    if (phase !== 'ready') return;
+    followFocus = controls.contains(document.activeElement);
+    const visible = new Set();
+    let previous = null;
+    for (const [index, c] of (view?.controls ?? []).entries()) {
+      const [x,y,w,h] = c.rect_px, [left,top,width,height] = view.bounds_px;
+      const node = targets.get(c.id) ?? document.createElement('button');
+      node.type = 'button';
+      node.dataset.riftId = c.id;
+      if (node.textContent !== c.label) node.textContent = c.label;
+      node.disabled = !c.actionable;
+      if (['toggle', 'tab', 'item'].includes(c.role)) node.setAttribute('aria-pressed', c.selected);
+      else node.removeAttribute('aria-pressed');
+      Object.assign(node.style, {
+        left: (x-left)*100/width + '%', top: (y-top)*100/height + '%',
+        width: w*100/width + '%', height: h*100/height + '%',
+      });
+      function request(press) {
+        if (phase === 'ready' && !mirroring && node.isConnected && document.hasFocus())
+          Module._rift_control(generation, index, press);
+      }
+      node.onfocus = () => request(false);
+      node.onclick = () => request(true);
+      if (node.parentNode !== controls || node.previousElementSibling !== previous)
+        controls.insertBefore(node, previous ? previous.nextSibling : controls.firstChild);
+      previous = node;
+      targets.set(c.id, node);
+      visible.add(c.id);
+    }
+    for (const [id, node] of targets) {
+      if (!visible.has(id)) {
+        node.remove();
+        targets.delete(id);
+      }
+    }
+  }
   window.rift = Object.freeze({
     phase: () => phase,
     inspect() {
@@ -56,6 +119,19 @@
   });
   var Module = {
     canvas, onAbort: () => fail(),
+    riftControls: publishControls,
+    riftStatus(text) { document.getElementById('game-status').textContent = text; },
+    riftFocus(id) {
+      // Preserve the user's choice to tab out. Follow the game's requested
+      // focus when a panel replaces the button that opened it.
+      if (followFocus || controls.contains(document.activeElement)) {
+        mirroring = true;
+        const node = targets.get(id);
+        (node && !node.disabled ? node : canvas).focus({preventScroll:true});
+        mirroring = false;
+      }
+      followFocus = false;
+    },
     riftFailed: () => fail('WebGL 2 or a game resource failed to load.'),
     riftReady() {
       clearTimeout(startupTimer);

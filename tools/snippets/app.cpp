@@ -10,6 +10,7 @@ struct App {
     bool shortcut(rift::Shortcut key);
     bool accelerator(char letter);
     bool intercept(rift::Event event);
+    int accessible_status(std::span<char> out) const;
 };
 
 // @snippet

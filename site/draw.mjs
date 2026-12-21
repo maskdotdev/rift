@@ -14,16 +14,26 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D atlas;
+uniform bool coverage;
 in vec2 uv;
 in vec4 tint;
 out vec4 color;
 void main() {
-    color = tint * texture(atlas, uv);
+    if (coverage) {
+        // The reader's glyphs are oversampled. Average four bilinear taps
+        // inside this display pixel, including when a glyph is rotating.
+        vec2 dx = dFdx(uv) * .245;
+        vec2 dy = dFdy(uv) * .245;
+        float a = (texture(atlas, uv - dx - dy).a + texture(atlas, uv + dx - dy).a
+                 + texture(atlas, uv - dx + dy).a + texture(atlas, uv + dx + dy).a) * .25;
+        color = vec4(tint.rgb, tint.a * a);
+    } else {
+        color = tint * texture(atlas, uv);
+    }
 }`;
 
-// uploads: [image, x, y, width, height] placed in one 2048x512 texture. The lab's atlas
-// arrives in parts. A documentation page uploads the reader's atlas whole.
-export function presenter(gl, engine, uploads) {
+// The lab's RGBA atlas arrives in parts. The reader uploads one mask atlas.
+export function presenter(gl, engine, uploads, reading = false) {
     const program = gl.createProgram();
     function attach(type, source) {
         const shader = gl.createShader(type);
@@ -39,13 +49,18 @@ export function presenter(gl, engine, uploads) {
         throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     const scale = gl.getUniformLocation(program, "scale");
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    const coverage = gl.getUniformLocation(program, "coverage");
+    const base = gl.createTexture();
+    const textures = [null, base, base];
+    gl.bindTexture(gl.TEXTURE_2D, base);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2048, 512);
+    const heightLimit = reading ? 1536 : 512;
+    if (!reading) gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2048, heightLimit);
     function upload(image, x, y, width, height) {
-        if (image.naturalWidth !== width || image.naturalHeight !== height || x + width > 2048 || y + height > 512)
+        if (image.naturalWidth !== width || image.naturalHeight !== height || x + width > 2048 || y + height > heightLimit)
             throw new Error("Unexpected texture size");
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        if (reading) gl.texImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, gl.ALPHA, gl.UNSIGNED_BYTE, image);
+        else gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, image);
         if (gl.getError() !== gl.NO_ERROR) throw new Error("Texture upload failed");
     }
     for (const [image, x, y, width, height] of uploads) upload(image, x, y, width, height);
@@ -80,6 +95,24 @@ export function presenter(gl, engine, uploads) {
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 8);
     gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 16);
     if (gl.getError() !== gl.NO_ERROR) throw new Error("WebGL setup failed");
+    function page(index, image, nearest = false) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        const filter = nearest ? gl.NEAREST : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        if (gl.getError() !== gl.NO_ERROR) {
+            gl.deleteTexture(tex);
+            throw new Error("Page texture upload failed");
+        }
+        textures[index] = tex;
+    }
+    function clearPictures() {
+        for (const tex of textures.splice(4)) if (tex) gl.deleteTexture(tex);
+    }
     function draw(address, w, h) {
         const frame = address >>> 2;
         const count = words[frame + 1],
@@ -89,7 +122,15 @@ export function presenter(gl, engine, uploads) {
         gl.uniform2f(scale, (2 * s) / w, (-2 * s) / h);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, bytes, words[frame], count * 80);
         let b = words[frame + 2] >>> 2;
+        let bound = 0;
         for (let n = 0; n < batches; ++n, b += 7) {
+            const index = words[b + 6] & 0xffff;
+            if (index !== bound) {
+                if (!textures[index]) throw new Error("Missing page texture");
+                gl.bindTexture(gl.TEXTURE_2D, textures[index]);
+                if (reading) gl.uniform1i(coverage, index === 2);
+                bound = index;
+            }
             const x = Math.floor(floats[b] * s),
                 y = Math.floor(floats[b + 1] * s);
             const endX = Math.ceil((floats[b] + floats[b + 2]) * s);
@@ -98,5 +139,5 @@ export function presenter(gl, engine, uploads) {
             gl.drawElements(gl.TRIANGLES, words[b + 5] * 6, gl.UNSIGNED_SHORT, words[b + 4] * 12);
         }
     }
-    return { draw, items: (image) => upload(image, 0, 256, 1024, 256) };
+    return { draw, page, clearPictures, items: (image) => upload(image, 0, 256, 1024, 256) };
 }

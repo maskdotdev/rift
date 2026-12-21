@@ -53,7 +53,8 @@ inline constexpr size_t shortcut_digits = size_t(Shortcut::slot0) - size_t(Short
 }
 
 // The user's paint function writes geometry and controls only. It can run twice
-// on a transition if focus or hover moves after publishing the first layout.
+// when a focus request succeeds, hover changes or navigation focus moves
+// after the first layout is published.
 // Invalid frames never replace the last good view. All state changes belong in
 // intent(), input handlers or advance(), never in paint().
 template <class Paint>

@@ -43,6 +43,7 @@ GROUPS = (
             "docs/targets.md",
             "docs/hot-reload.md",
             "docs/panels.md",
+            "docs/accessibility.md",
             "docs/shaders.md",
             "docs/agents.md",
         ),
@@ -70,10 +71,105 @@ MAGIC, VERSION = b"RDOC", 1
 HEADER = struct.Struct("<4sHHHHHHHHII4x")
 NAV = struct.Struct("<IHBx")
 BLOCK = struct.Struct("<BBHHH")
-SPAN = struct.Struct("<IHHB3x")
+SPAN = struct.Struct("<IHHBB2x")
 PAGE_BYTES = 192 * 1024
 BLOCK_LIMIT, SPAN_LIMIT, LINK_LIMIT, NAV_LIMIT, SPAN_BYTES = 2048, 8192, 1024, 64, 2048
-HEADING, PARAGRAPH, ITEM, CODE, TABLE, CELL, IMAGE = 1, 2, 3, 4, 5, 6, 7
+HEADING, PARAGRAPH, ITEM, CODE, TABLE, CELL, IMAGE, DEMO, LESSON, TRACE = range(1, 11)
+# In reader::Demo order. The HTML has the same accessible controls, with IDs
+# that do not depend on the selected effect or whether it is running.
+EXAMPLES = {
+    "index": (1, "Starfall", ()),
+    "fx-library": (2, "Rift FX", ("prev", "next", "pause", "peak", "code", "pack", "copy")),
+    "combat-fx": (3, "Combat FX", ("prev", "next", "pause", "peak", "code", "pack", "copy")),
+    "tutorial": (4, "Waystone", ("harbor", "grove", "reef", "travel")),
+    "accessibility": (5, "Control states", ("cast", "disable")),
+}
+# Deep links can open below a virtualized scene. Give its HTML controls the
+# same initial names and selection before Rift first scrolls them into view.
+DEMO_LABELS = {
+    "prev": "Previous effect", "next": "Next effect", "pause": "Pause effect",
+    "peak": "Freeze at peak", "code": "Show sample code", "pack": "Inferno. Next pack: Projectiles",
+    "copy": "Copy C++ sample", "travel": "Travel to Harbor",
+    "cast": "Shield", "disable": "Disable Shield",
+}
+
+
+def demo_after(page, block):
+    index = 0 if page.key == "index" else 1
+    return page.key in EXAMPLES and len(page.doc.blocks) > index and block is page.doc.blocks[index]
+
+
+# Put the live controls next to the explanation that uses them. A missing
+# section is a build error, so a heading edit cannot silently lose a lesson.
+LESSONS = {"index": "rift", "tutorial": "rewind-a-spell", "fx-library": "sample-a-spell"}
+
+# Action numbers match reader::Action. Plain Markdown keeps the emphasized
+# words. The interactive reader gives each one its own control in the sentence.
+TRIP_WORDS = {"Reef": 1, "Travel": 2, "Rewind": 3, "halfway": 8}
+SPELL_WORDS = {"Fire": 4, "Rewind": 5, "318 ms": 6, "601 ms": 7}
+
+
+def actions(page, block):
+    if page.key != "tutorial" or block.kind != "paragraph":
+        return {}
+    if demo_after(page, block):
+        return TRIP_WORDS
+    if lesson_after(page, block):
+        return SPELL_WORDS
+    return {}
+
+
+def follows(page, block, heading, *, after_paragraph=False):
+    if not heading:
+        return False
+    if after_paragraph:
+        if block.kind != "paragraph":
+            return False
+        i = next(i for i, b in enumerate(page.doc.blocks) if b is block)
+        if not i:
+            return False
+        block = page.doc.blocks[i - 1]
+    return block.kind == "heading" and block.slug == heading
+
+
+def lesson_after(page, block):
+    return follows(page, block, LESSONS.get(page.key), after_paragraph=page.key == "tutorial")
+
+
+def trace_after(page, block):
+    return page.key == "tutorial" and block.source == "examples/starter/app.cpp" and (
+        block.code == "constexpr uint32_t duration = 750;"
+    )
+
+
+def spell_controls(inline):
+    parts = [
+        '<div id="spells" role="group" aria-label="Cast a spell" aria-describedby="spell-help" hidden>',
+        (
+            '<p id="spell-help">Choose a spell, then tap any passage to cast again. '
+            'With a spell focused, press Up to aim, the arrow keys to move, then Enter to cast '
+            'or Escape to cancel. Rewind restores the words.</p>'
+        ),
+    ]
+    for i, name in enumerate(("Fire", "Frost", "Bolt", "Void")):
+        parts.append(f'<button type="button" data-spell="{i}" id="spell.{name.lower()}">{name}</button>')
+    parts.append('</div>')
+    if inline:
+        parts.extend([
+            '<div id="lesson" role="group" aria-label="Spell timeline" hidden>',
+            '<p id="lesson.step" role="status"></p>',
+            '<pre id="lesson.sample"></pre>',
+            '<button type="button" data-lesson="0" id="lesson.copy">Copy spell code</button>',
+            '<button type="button" data-lesson="1" id="lesson.play">Play spell</button>',
+            (
+                '<input data-lesson="2" id="lesson.time" type="range" aria-label="Spell time in milliseconds" '
+                'min="0" max="1380" value="0" step="1">'
+            ),
+            '</div>',
+        ])
+    return "\n".join(parts)
+
+
 CODE_STYLE, STRONG, LINK, PICTURE = 1, 2, 4, 8
 ORDERED, FIRST, LAST, CONTINUED = 1, 2, 4, 8
 GROUP_ENTRY, PAGE_ENTRY = 0, 1
@@ -165,11 +261,11 @@ class Out:
         self.text += data
         return offset, len(data)
 
-    def span(self, line: int, value: str, style: int, link: int, font: str):
+    def span(self, line: int, value: str, style: int, link: int, font: str, action: int = 0):
         offset, length = self.string(line, value, font)
-        self.spans.append((offset, length, link, style))
+        self.spans.append((offset, length, link, style, action))
 
-    def inline(self, line: int, spans: list[md.Span], heading: bool = False) -> tuple[int, int]:
+    def inline(self, line: int, spans: list[md.Span], heading: int = 0, words=None) -> tuple[int, int]:
         """Encode a run of spans. Consecutive spans of one link share an index."""
         first = len(self.spans)
         previous = None
@@ -177,15 +273,21 @@ class Out:
             style = (CODE_STYLE if s.code else 0) | (STRONG if s.strong else 0)
             link = NO_LINK
             target = s.image or s.link
-            if target:
+            action = words.get(s.text, 0) if words and s.strong and not target else 0
+            if action:
+                style |= LINK
+                link = len(self.links)
+                self.links.append("")
+            elif target:
                 style |= LINK | (PICTURE if s.image else 0)
                 if s.image or target != previous:
                     self.links.append(self.url(target, bool(s.image)))
                 link = len(self.links) - 1
             previous = None if s.image else s.link
-            font = "heading" if heading else "mono" if s.code else "strong" if s.strong else "body"
+            font = ("display" if heading == 1 else "mono" if s.code else "heading" if heading == 2
+                    else "strong" if heading or s.strong else "body")
             text = s.text if not s.image else "Image: " + s.text
-            self.span(line, text, style, link, font)
+            self.span(line, text, style, link, font, action)
         return first, len(self.spans) - first
 
     def block(self, kind: int, a: int, b: int, spans: tuple[int, int]):
@@ -194,12 +296,13 @@ class Out:
 
 def encode(out: Out) -> bytes:
     page = out.page
+    pictures = 0
     for b in page.doc.blocks:
         if b.kind == "heading":
             out.headings.append((b.level, b.slug, md.plain(b.spans)))
-            out.block(HEADING, b.level, len(out.headings) - 1, out.inline(b.line, b.spans, True))
+            out.block(HEADING, b.level, len(out.headings) - 1, out.inline(b.line, b.spans, b.level))
         elif b.kind == "paragraph":
-            out.block(PARAGRAPH, 0, 0, out.inline(b.line, b.spans))
+            out.block(PARAGRAPH, 0, 0, out.inline(b.line, b.spans, words=actions(page, b)))
         elif b.kind == "list":
             for n, item in enumerate(b.items):
                 for p, para in enumerate(item):
@@ -225,9 +328,24 @@ def encode(out: Out) -> bytes:
             out.links.append(out.url(image.image, True))
             first = len(out.spans)
             out.span(b.line, image.text or "Image", LINK | PICTURE, len(out.links) - 1, "body")
-            out.block(IMAGE, 0, len(out.links) - 1, (first, 1))
+            out.block(IMAGE, pictures, len(out.links) - 1, (first, 1))
+            pictures += 1
+            if pictures > 8:
+                out.error(b.line, "more than eight article illustrations")
         else:
             out.error(b.line, f"no page encoding for {b.kind} blocks")
+        if demo_after(page, b):
+            out.block(DEMO, EXAMPLES[page.key][0], 0, (len(out.spans), 0))
+        if lesson_after(page, b):
+            out.block(LESSON, 0, 0, (len(out.spans), 0))
+        if trace_after(page, b):
+            out.block(TRACE, 0, 0, (len(out.spans), 0))
+    if page.key in LESSONS and sum(b[0] == LESSON for b in out.blocks) != 1:
+        out.error(1, "missing or duplicate spell lesson")
+    if page.key == "tutorial" and sum(b[0] == TRACE for b in out.blocks) != 1:
+        out.error(1, "missing or duplicate interactive travel check")
+    if page.key == "tutorial" and sorted(s[4] for s in out.spans if s[4]) != list(range(1, 9)):
+        out.error(1, "missing or duplicate interactive words in tutorial")
     nav_text = []
     for kind, label, target in out.nav:
         offset, length = out.string(0, label, "strong" if kind == GROUP_ENTRY else "body")
@@ -247,8 +365,8 @@ def encode(out: Out) -> bytes:
         body += NAV.pack(*entry)
     for block in out.blocks:
         body += BLOCK.pack(*block)
-    for offset, length, link, style in out.spans:
-        body += SPAN.pack(offset, length, link, style)
+    for span in out.spans:
+        body += SPAN.pack(*span)
     body += out.text
     total = HEADER.size + len(body)
     header = HEADER.pack(
@@ -294,13 +412,18 @@ class Html:
         self.link = 0
         self.code = 0
 
-    def inline(self, spans: list[md.Span]) -> str:
+    def inline(self, spans: list[md.Span], words=None) -> str:
         parts, i = [], 0
         while i < len(spans):
             s = spans[i]
+            if words and s.strong and not (s.image or s.link) and s.text in words:
+                parts.append(f'<strong data-action id="docs.link.{self.link}">{esc(s.text)}</strong>')
+                self.link += 1
+                i += 1
+                continue
             if s.image:
                 url = self.out.links[self.link]
-                img = f'<img src="{esc(url)}" alt="{esc(s.text)}" loading="lazy">'
+                img = f'<img src="{esc(url)}.preview.webp" alt="{esc(s.text)}" loading="lazy">'
                 parts.append(anchor(url, img, f"docs.link.{self.link}"))
                 self.link += 1
                 i += 1
@@ -328,12 +451,15 @@ class Html:
         return t
 
     def article(self) -> str:
-        parts = []
+        parts = [] if self.out.page.key in LESSONS else [spell_controls(False)]
         for b in self.out.page.doc.blocks:
             if b.kind == "heading":
                 parts.append(f'<h{b.level} id="{esc(b.slug)}">{self.inline(b.spans)}</h{b.level}>')
+                if self.out.page.key == "tutorial" and b.slug == LESSONS["tutorial"]:
+                    parts.append('<button type="button" id="lesson.dial" data-lesson="3" hidden>'
+                                 'Start the clock with Fire</button>')
             elif b.kind == "paragraph":
-                parts.append(f"<p>{self.inline(b.spans)}</p>")
+                parts.append(f"<p>{self.inline(b.spans, actions(self.out.page, b))}</p>")
             elif b.kind == "list":
                 tag = "ol" if b.ordered else "ul"
                 start = f' start="{b.start}"' if b.ordered and b.start != 1 else ""
@@ -357,13 +483,39 @@ class Html:
                     "<tr>" + "".join(f"<td{cls(c)}>{self.inline(cell)}</td>" for c, cell in enumerate(row)) + "</tr>"
                     for row in b.rows
                 )
-                parts.append(f'<div class="table"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>')
+                parts.append(f'<div class="table" tabindex="0"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>')
             elif b.kind == "image":
                 s = b.spans[0]
                 url = self.out.links[self.link]
-                img = f'<img src="{esc(url)}" alt="{esc(s.text)}" loading="lazy">'
+                img = f'<img src="{esc(url)}.preview.webp" alt="{esc(s.text)}" loading="lazy">'
                 parts.append(f"<figure>{anchor(url, img, f'docs.link.{self.link}')}</figure>")
                 self.link += 1
+            if demo_after(self.out.page, b) and self.out.page.key != "index":
+                _, title, controls = EXAMPLES[self.out.page.key]
+                parts.append(f'<section id="example" aria-label="{title} example" hidden>')
+                parts.append('<p id="demo.status" role="status"></p>')
+                for i, name in enumerate(controls):
+                    if name == "pack" and self.out.page.key == "combat-fx":
+                        continue
+                    state = ""
+                    if name in ("code", "cast", "harbor", "grove", "reef"):
+                        state = f' aria-pressed="{str(name == "harbor").lower()}"'
+                    label = DEMO_LABELS.get(name, name.title())
+                    parts.append(f'<button type="button" data-demo="{i}" id="demo.{name}"{state}>{label}</button>')
+                if "copy" in controls:
+                    parts.append('<pre id="demo.sample" hidden></pre>')
+                parts.append("</section>")
+            if lesson_after(self.out.page, b):
+                parts.append(spell_controls(True))
+            if trace_after(self.out.page, b):
+                parts.append('<section id="trace" aria-label="Try a new travel time" hidden>')
+                parts.append('<p id="trace.outcome" role="status"></p>')
+                for i, (name, label) in enumerate((
+                    ("duration", "Duration 750 ms. Set to 400 ms"), ("wait", "Wait 749 ms. Set to 399 ms"),
+                    ("run", "Run travel check"),
+                )):
+                    parts.append(f'<button type="button" data-trace="{i}" id="trace.{name}">{label}</button>')
+                parts.append('</section>')
         assert self.link == len(self.out.links) and self.code == self.out.codes
         return "\n".join(parts)
 
@@ -439,6 +591,26 @@ def site_pages(root: Path = ROOT) -> tuple[dict[Path, Page], list[tuple[int, str
     return pages, nav, errors
 
 
+def search_entries(page: Page):
+    """Index Markdown sections, including symbols in code and tables."""
+    entries = []
+    for b in page.doc.blocks:
+        if b.kind == "heading":
+            url = page.url + (f"#{b.slug}" if b.level > 1 else "")
+            entries.append([page.label, md.plain(b.spans), url, []])
+        elif entries:
+            body = entries[-1][-1]
+            if b.kind == "code":
+                body.append(b.code)
+            elif b.kind == "table":
+                body.extend(md.plain(cell) for row in [b.header, *b.rows] for cell in row)
+            elif b.kind == "list":
+                body.extend(md.plain(p) for item in b.items for p in item)
+            else:
+                body.append(md.plain(b.spans))
+    return [(label, title, url, " ".join(" ".join(body).split())) for label, title, url, body in entries]
+
+
 def build(out_dir: Path, root: Path = ROOT) -> dict:
     """Write docs/*.bin and the HTML pages. Return what the site must publish."""
     pages, nav, errors = site_pages(root)
@@ -469,6 +641,8 @@ def build(out_dir: Path, root: Path = ROOT) -> dict:
         target = out_dir / "pages" / "docs" / page.slug / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(page_html)
+    index = [entry for page in pages.values() for entry in search_entries(page)]
+    (out_dir / "docs/search.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     report = {"pages": manifest, "images": sorted(images)}
     (out_dir / "manifest.json").write_text(json.dumps(report, indent=2) + "\n")
     return report

@@ -28,6 +28,7 @@ android {
     defaultConfig {
         applicationId live ? config.id + '.riftlive' : config.id
         manifestPlaceholders = [riftTitle: live ? config.title + ' Live' : config.title]
+        testInstrumentationRunner 'dev.rift.host.RiftAccessTest'
         minSdk 26
         targetSdk 36
         versionCode config.getOrDefault('build', 1)

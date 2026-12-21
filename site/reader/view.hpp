@@ -7,6 +7,8 @@
 // changes. A frame touches only the visible bands. Storage is fixed and the
 // frame path makes no allocations.
 #include "page.hpp"
+#include "playground.hpp"
+#include "spells.hpp"
 #include <rift/client.hpp>
 #include <rift/text.hpp>
 
@@ -21,7 +23,23 @@ inline constexpr uint16_t no_hit = 0xffff;
 // tall, which bounds the glyphs a frame can show.
 rift::Viewport viewport(int width, int height, float density);
 
-enum class Target : uint8_t { link, nav, toc, copy, home, lab, github, menu };
+enum class Target : uint8_t {
+    link,
+    nav,
+    toc,
+    copy,
+    home,
+    lab,
+    github,
+    menu,
+    search,
+    text,
+    spell,
+    demo,
+    book,
+    lesson,
+    trace
+};
 enum class Key : uint8_t { page_up, page_down, home, end, escape };
 
 struct Run {
@@ -36,7 +54,21 @@ struct Hit {
     uint16_t id, piece;
     HitKind kind;
 };
-enum class BoxKind : uint8_t { rule, bullet, number, code, row, header_row, card, image };
+enum class BoxKind : uint8_t {
+    rule,
+    bullet,
+    number,
+    code,
+    row,
+    header_row,
+    card,
+    image,
+    demo,
+    dial,
+    lesson,
+    trace,
+    chapter
+};
 struct Box {
     rift::Rect r;
     BoxKind kind;
@@ -59,6 +91,8 @@ struct Layout {
     std::array<uint16_t, block_limit> code_hit;
     uint32_t run_count = 0, hit_count = 0, box_count = 0, band_count = 0;
     float height = 0;
+    rift::Rect demo{}, dial{}, lesson{}, trace{}, fire_word{};
+    uint32_t lesson_heading = UINT32_MAX;
 };
 struct Usage {
     uint32_t runs, hits, boxes, bands;
@@ -72,6 +106,7 @@ struct Entry {
 struct Geometry {
     rift::Rect screen, header, side, content;
     float column_x = 0, column = 0;
+    float scale = 1;
     bool phone = false;
 };
 
@@ -83,6 +118,7 @@ class Reader final {
     // heading < 0 opens at the top.
     [[nodiscard]] Fault open(size_t size, int heading = -1);
     const Page& page() const { return page_; }
+    const char* action_label(uint32_t link) const;
 
     [[nodiscard]] rift::Error render(rift::Ui& ui, rift::Viewport v);
     [[nodiscard]] bool intercept(rift::Ui& ui, rift::Event e);
@@ -103,6 +139,14 @@ class Reader final {
     void copied(int code) { copied_ = code; }
     void close_menu() { menu_ = false; }
 
+    void reduce_motion(bool reduced);
+    void advance(uint32_t ms);
+    void seek(uint32_t ms);
+    bool book() const { return book_; }
+    bool animating() const;
+    const Spells& spells() const { return spells_; }
+    const Playground& demo() const { return demo_; }
+    void picture(unsigned i, float aspect);
     bool menu() const { return menu_; }
     uint32_t layouts() const { return layouts_; }
     double offset() const;
@@ -124,6 +168,21 @@ class Reader final {
     void paint_header(rift::Ui& ui) const;
     void layout_sidebar();
     void reveal(uint32_t hit);
+    void reveal(rift::Rect box);
+    struct Landing {
+        rift::Point at;
+        uint32_t byte;
+    };
+    Landing landing(const rift::Point* at, bool lesson = false) const;
+    void reveal_spell();
+    void cast(Spell spell, const rift::Point* at = nullptr,
+              Spells::Source source = Spells::Source::margin);
+    bool activate(Action action);
+    bool steer(rift::Ui& ui, rift::EventKind direction);
+    bool inline_spells() const;
+    void scrub(float x);
+    void reposition_spells();
+    bool shows_demo() const;
     void reveal_entry(EntryKind kind, uint16_t index);
     bool tab(rift::Ui& ui, bool forward);
     bool shows_content() const { return !(geo_.phone && menu_); }
@@ -138,6 +197,22 @@ class Reader final {
     uint32_t entry_count_ = 0;
     float side_height_ = 0;
     Geometry geo_{};
+    Spells spells_{};
+    Playground demo_{};
+    std::array<float, picture_limit> pictures_{};
+    bool reduced_ = false, aiming_ = false, book_ = false;
+    struct Drag {
+        enum Mode : uint8_t { none, slider, clock, turning };
+        Mode mode = none;
+        uint64_t pointer = 0;
+        uint64_t touch = 0;
+        rift::Point last{};
+        float time = 0;
+    } drag_;
+    bool drag(rift::Ui& ui, rift::Event e);
+    rift::Point aim_{};
+    Spell steering_ = Spell::count;
+    rift::Point cursor_{};
     rift::Grid content_{}, side_{};
     uint32_t generation_ = 0, laid_ = UINT32_MAX, layouts_ = 0;
     float column_ = 0;

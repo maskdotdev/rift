@@ -50,8 +50,9 @@ start with a fresh build directory after changing checkouts.
    the same visible controls. Rebuild after a transition before processing
    input meant for the next screen.
 4. In `App::render` call `rift::compose`. Supply your page count, white image
-   and a paint function. Paint can run twice when focus changes. Keep model
-   updates, randomness, audio and other effects outside this function.
+   and a paint function. A successful focus request, a hover change or a
+   change in navigation focus can trigger a second paint. Keep model updates,
+   randomness, audio and other effects outside this function.
 5. On success consume `ui.view()` in order, then present. Read the
    [transaction rules](design.md) before caching or sharing a view. A custom
    host must choose how to report a rejected frame and suppress new actions.
@@ -59,6 +60,7 @@ start with a fresh build directory after changing checkouts.
 
 A button can be a stock widget or use all your own art. Stable ID, accessible
 name, bounds and enabled state drive physical input and semantic inspection.
+See [Accessibility](accessibility.md) for browser controls and native hosts.
 
 <!-- snippet: frame -->
 ```cpp
@@ -164,7 +166,8 @@ to tiles. Keep a sprite's ground contact independent of its artwork bounds.
 `rift::Scene::paint` emits stable layer and ground-depth order before the HUD.
 It preserves insertion order at ties. Reset the scene before building it.
 Use `Ui::image`, `nine_slice`, `stroke`, `line`, `gradient` and `polygon` to
-paint UI over the world. Adjacent quads sharing a page and clip batch together.
+paint UI over the world. Adjacent quads batch together only when their texture
+page, clip and material all match.
 
 For a mirrored or rotated sprite, pass a `rift::Pose`. Its pivot is normalized
 within the destination rectangle. A bottom-center pivot keeps an actor's

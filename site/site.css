@@ -54,11 +54,18 @@ canvas {
 }
 #intro.reader.sr {
     inset: 0 auto auto 0;
-    width: 1px;
+    width: min(46rem, 100%);
     height: 1px;
     padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
+}
+/* In canvas mode Rift owns scrolling. Keep the semantic document in normal
+   reading order without dozens of separately scrollable text fragments. */
+.reader.sr :is(pre, .table, nav) {
+    position: static;
+    overflow: visible;
+    max-height: none;
 }
 .reader header {
     display: flex;
@@ -118,10 +125,11 @@ canvas {
     padding: 0.75rem 1rem;
     overflow-x: auto;
 }
+.reader .table {
+    overflow-x: auto;
+}
 .reader table {
     border-collapse: collapse;
-    display: block;
-    overflow-x: auto;
 }
 .reader th,
 .reader td {
@@ -157,4 +165,218 @@ a {
     border: 1px solid #63efdb;
     padding: 1em 2em;
     text-align: center;
+}
+
+/* Native reading and search surfaces share the canvas palette. */
+[hidden] {
+    display: none !important;
+}
+#skip {
+    position: absolute;
+    top: 0.6rem;
+    left: 0.6rem;
+    z-index: 4;
+    padding: 0.6rem 1rem;
+    background: #101d30;
+    transform: translateY(-160%);
+}
+#skip:focus {
+    transform: translateY(0);
+}
+:where(a, button, input, article):focus-visible {
+    outline: 3px solid #fff5d8;
+    outline-offset: 3px;
+}
+#intro.reader:not(.sr) {
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head" "status" "article" "chapters";
+    gap: 1.75rem;
+    scrollbar-gutter: stable;
+    overflow-wrap: anywhere;
+    scroll-padding-top: 2rem;
+}
+.reader header {
+    grid-area: head;
+    align-items: center;
+    border-bottom: 1px solid #2b384e;
+    padding-bottom: 1rem;
+    margin: 0;
+}
+.reader #home {
+    color: #fff5d8;
+    font: bold 1.7rem/1.1 Georgia, serif;
+    text-decoration: none;
+}
+.reader #status {
+    grid-area: status;
+}
+.reader nav {
+    grid-area: chapters;
+    min-width: 0;
+}
+.reader nav a {
+    display: inline-block;
+    padding: 0.18rem 0;
+    white-space: normal;
+}
+.reader article {
+    grid-area: article;
+    min-width: 0;
+}
+.reader article :is(h1,h2,h3,h4,h5,h6) {
+    line-height: 1.2;
+    color: #fff5d8;
+    scroll-margin-top: 1.5rem;
+}
+.reader article pre {
+    margin-bottom: 0.4rem;
+    white-space: pre-wrap;
+}
+.reader article pre code {
+    font-size: inherit;
+}
+.reader figure {
+    margin-inline: 0;
+}
+.reader button,
+:is(#finder, #manual) button {
+    border: 1px solid #526779;
+    padding: 0.35rem 0.7rem;
+    background: #101d30;
+    font: inherit;
+    color: #f5f6f8;
+    cursor: pointer;
+}
+.reader button:hover,
+:is(#finder, #manual) button:hover {
+    background: #143444;
+}
+.reader button[id^="docs.copy."] {
+    font-size: 0.86rem;
+    min-height: 2.2rem;
+}
+@media (min-width: 62rem) {
+    #intro.reader:not(.sr) {
+        grid-template-columns: minmax(12rem, 15rem) minmax(0, 46rem);
+        justify-content: center;
+        grid-template-areas: "head head" "status status" "chapters article";
+        column-gap: 4rem;
+    }
+    .reader nav {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        max-height: calc(100dvh - 4rem);
+        overflow: auto;
+    }
+}
+:is(#finder, #manual) {
+    background: #0a1424;
+    color: #f5f6f8;
+    border: 1px solid #556481;
+    box-shadow: 0 1rem 6rem #000a;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    width: min(38rem, calc(100vw - 4rem));
+    margin: auto;
+    max-height: 83dvh;
+}
+:is(#finder, #manual)::backdrop {
+    background-color: rgb(3 8 18 / 84%);
+}
+:is(#finder, #manual) form {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+:is(#finder, #manual) label {
+    font: 700 clamp(1.3rem, 4vw, 1.7rem)/1.1 Georgia, serif;
+    color: #fff5d8;
+}
+:is(#finder, #manual) button {
+    font-size: 0.9rem;
+}
+#query, #source {
+    box-sizing: border-box;
+    width: 100%;
+    background: #060d18;
+    font: inherit;
+    color: inherit;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid #5a7288;
+    border-radius: 0;
+}
+#source {
+    font: 0.95rem/1.4 ui-monospace, monospace;
+    resize: vertical;
+}
+#matches {
+    font-size: 0.85rem;
+    color: #b1c2ce;
+}
+#results {
+    list-style: none;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    max-height: 44dvh;
+    overscroll-behavior: contain;
+}
+#results a {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    margin: 0;
+    padding: 0.75rem;
+    border-top: 1px solid #263448;
+    text-decoration: none;
+    font-weight: 600;
+}
+#results a:hover,
+#results a:focus-visible {
+    background: #15273b;
+}
+#results span {
+    display: block;
+    color: #cbd6df;
+    font-size: 0.9rem;
+    font-weight: 400;
+    margin-top: 0.15rem;
+}
+@media print {
+    :root {
+        color-scheme: light;
+        background: white;
+        color: black;
+    }
+    main, #intro.reader, #intro.reader.sr, #intro.reader:not(.sr) {
+        position: static;
+        display: block;
+        clip-path: none;
+        width: auto;
+        height: auto;
+        background: transparent;
+        overflow: visible;
+        padding: 0;
+    }
+    .reader * { color: black !important; }
+    .reader pre { background: none; }
+    .reader article[hidden] { display: block !important; }
+    .reader :is(button:not([data-action]), nav, header, #example, #spells, #lesson, #trace),
+    #skip, canvas, #finder, #manual, #notice {
+        display: none !important;
+    }
+    .reader article button[data-action] {
+        display: inline;
+        appearance: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        font-weight: bold;
+    }
 }

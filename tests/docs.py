@@ -128,6 +128,8 @@ def coverage():
     header = (
         "#pragma once\n#include <array>\nnamespace rift {\n"
         "inline constexpr int limit = 12'288;\n"
+        "inline constexpr int shortcut_digits = int(10);\n"
+        "struct State {};\n"
         "enum class Error : unsigned char { ok, phase };\n"
         "struct Box {\n    int w = 0;\n    int area() const { return w; }\n};\n"
         "class Ui final {\n  public:\n    Ui();\n    [[nodiscard]] Error begin(int bounds = {});\n"
@@ -142,16 +144,19 @@ def coverage():
     )
     root = tree(
         {
-            "README.md": "# Rift\n\nSee `rift/ui.hpp`.\n",
+            "README.md": "# Rift\n\nSee `rift/ui.hpp` and `rift/reload.hpp`.\n",
             "CONTRIBUTING.md": "# C\n",
-            "docs/api.md": api,
+            "docs/api.md": api + "\n`State` describes the control.\n",
             "include/rift/ui.hpp": header,
+            "include/rift/reload.hpp": "namespace rift::reload { struct State {}; }\n",
             "include/rift/extra.hpp": "#pragma once\n",
         }
     )
     found = {s.qualified: s.kind for s in docs.symbols(root / "include/rift/ui.hpp", "ui.hpp")}
     assert found == {
         "limit": "constant",
+        "shortcut_digits": "constant",
+        "State": "type",
         "Error": "type",
         "Error::ok": "enumerator",
         "Error::phase": "enumerator",
@@ -166,11 +171,15 @@ def coverage():
     assert not errors, errors
     errors = docs.check_api(loaded, root)
     text = "\n".join(errors)
-    for missing in ("Error::phase", "Box::area", "function label", "rift/extra.hpp"):
+    for missing in ("Error::phase", "Box::area", "function label", "rift/extra.hpp",
+                    "constant shortcut_digits", "type reload::State"):
         assert missing in text, (missing, text)
     for present in ("Ui::begin", "Ui::fill", "Error::ok", "constant limit", "type Box "):
         assert present not in text, (present, text)
-    assert len(errors) == 4, errors
+    assert len(errors) == 6, errors
+    (root / "docs/api.md").write_text(api + "\n`State`, `rift::reload::State` and `shortcut_digits`.\n")
+    loaded, errors = docs.load(docs.sources(root))
+    assert not errors and len(docs.check_api(loaded, root)) == 4
 
 
 def headers():

@@ -762,9 +762,11 @@ def symbols(header: Path, name: str) -> list[Symbol]:
             head = text[stmt_start:i]
             kind, owner, public = "block", frame[1], False
             t = _TYPE.search(text, stmt_start, i + 1)
-            if re.search(r"\bnamespace\s+([\w:]+)\s*$", head):
+            if ns := re.search(r"\bnamespace\s+([\w:]+)\s*$", head):
                 kind, public = "namespace", True
-                owner = ""
+                owner = "::".join(filter(None, (frame[1], ns.group(1).removeprefix("rift::"))))
+                if owner == "rift":
+                    owner = ""
             elif scope and t and t.end() == i + 1 and not re.search(r"[=(]", text[stmt_start : t.start()]):
                 tname = t.group(1)
                 kind = "enum" if t.group(0).startswith("enum") else "type"
@@ -809,7 +811,8 @@ def declare(found, header, frame, stmt, line, body=False):
         return
     if re.match(r"^(class|struct)\s+\w+$", s):
         return  # Forward declaration.
-    if "(" not in s:
+    # A constant's initializer may itself call a function or use a cast.
+    if "(" not in s.partition("=")[0]:
         if re.search(r"\bconstexpr\b", s):
             # inline constexpr T a = 1, b = 2;
             decl = re.sub(r"\{[^{}]*\}", "", s)
@@ -881,7 +884,9 @@ def check_api(docs: dict[Path, Document], root: Path = ROOT) -> list[str]:
                         p for t in tokens for p in t.split("::"))
         if b.kind == "code":
             words |= set(re.findall(r"[A-Za-z_]\w*", b.code))
-    for sym in required(root):
+    symbols = required(root)
+    type_names = [s.name for s in symbols if s.kind == "type"]
+    for sym in symbols:
         short_owner = sym.owner.split("::")[-1] if sym.owner else ""
         if sym.kind in ("member", "enumerator"):
             qualified = f"{short_owner}::{sym.name}"
@@ -889,6 +894,9 @@ def check_api(docs: dict[Path, Document], root: Path = ROOT) -> list[str]:
                 re.search(rf"\b{re.escape(short_owner)}\b", h) and sym.name in names
                 for h, names in sections.items()
             )
+        elif sym.kind == "type" and sym.owner and type_names.count(sym.name) > 1:
+            # For example, documenting the control State cannot also cover reload::State.
+            ok = sym.qualified in words
         else:
             ok = sym.name in words
         if not ok:

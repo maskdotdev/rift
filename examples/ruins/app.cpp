@@ -2,10 +2,38 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdio>
 #include <rift/shortcuts.hpp>
 
 namespace ruins {
 using namespace rift;
+
+int App::accessible_status(std::span<char> out) const {
+    const auto& m = model;
+    if (m.page == Page::reward) {
+        return std::snprintf(out.data(), out.size(), "You found the sunstone. The gate is open.");
+    }
+    if (m.page == Page::defeat) {
+        return std::snprintf(out.data(), out.size(),
+                             "Aster has fallen. Raise Ward before attacking to block the next hit.");
+    }
+    if (m.page == Page::pack) {
+        const auto& item = items[m.selected];
+        if (item.group == Group::gear) {
+            return std::snprintf(out.data(), out.size(), "%s. %s.%s", item.name, item.effect,
+                                 m.equipped == m.selected ? " Equipped." : "");
+        }
+        return std::snprintf(out.data(), out.size(), "%s. %s. %u left. Health %d. Focus %d.", item.name,
+                             item.effect, unsigned(m.counts[m.selected]), m.hero, m.focus);
+    }
+    if (!m.foe) {
+        return std::snprintf(out.data(), out.size(), "Warden defeated. Open the chest.");
+    }
+    return std::snprintf(out.data(), out.size(),
+                         "%sWarden health %d. Aster health %d of 100. Focus %d of 80.%s",
+                         m.turns ? "" : "Defeat the Warden. ", m.foe, m.hero, m.focus,
+                         m.ward ? " Ward will block the next hit." : "");
+}
 
 const char* page_name(Page page) {
     switch (page) {

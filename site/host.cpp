@@ -1,4 +1,6 @@
+#include "../examples/starfall/catalog.hpp"
 #include "home.hpp"
+#include "reader/lesson.hpp"
 #include "reader/view.hpp"
 #include <emscripten/emscripten.h>
 #include <rift/agent.hpp>
@@ -91,7 +93,14 @@ struct Site {
         }
         return false;
     }
-    void advance(uint32_t ms) { lab.advance(cover ? flight.advance(ms) : ms); }
+    void advance(uint32_t ms) {
+        if (reading) {
+            docs.advance(ms);
+        } else {
+            lab.advance(cover ? flight.advance(ms) : ms);
+        }
+    }
+    bool animating() const { return reading ? docs.animating() : lab.animating(); }
 };
 Client<Site> client;
 auto& app = client.app;
@@ -110,7 +119,7 @@ std::array<Vertex, 4 * quad_limit> vertices;
 static_assert(vertices.size() <= 65536);
 static_assert(sizeof(Vertex) == 20 && offsetof(Vertex, uv) == 8 && offsetof(Vertex, tint) == 16);
 static_assert(sizeof(Batch) == 28 && offsetof(Batch, clip) == 0 && offsetof(Batch, first) == 16 &&
-              offsetof(Batch, count) == 20);
+              offsetof(Batch, count) == 20 && offsetof(Batch, page) == 24);
 struct Frame {
     const Vertex* data;
     size_t quad_count;
@@ -132,7 +141,7 @@ bool activate(std::string_view id) {
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void cancel_input() {
     stick.reset();
-    app.ui.cancel();
+    (void)client.input({EventKind::cancel});
     app.flight.target = {};
     interrupted = dirty = true;
 }
@@ -174,12 +183,90 @@ EMSCRIPTEN_KEEPALIVE int docs_open(size_t size, int heading) {
     return int(fault);
 }
 // Mirror focus from an element in the accessible page: link, nav, toc, copy,
-// home, lab, github or menu, in reader::Target order.
+// header, spell or interactive example, in reader::Target order.
 EMSCRIPTEN_KEEPALIVE void docs_focus(unsigned target, uint32_t index) {
-    if (app.reading && target <= unsigned(reader::Target::menu) && !app.ui.pointer_active()) {
+    if (app.reading && target <= unsigned(reader::Target::trace) && !app.ui.pointer_active()) {
         app.docs.focus(reader::Target(target), index);
         dirty = true;
     }
+}
+EMSCRIPTEN_KEEPALIVE void docs_motion(bool reduced) {
+    app.docs.reduce_motion(reduced);
+    dirty = true;
+}
+EMSCRIPTEN_KEEPALIVE const char* docs_action_label(unsigned link) {
+    return app.docs.action_label(link);
+}
+// Transitions can finish independently while a different animation keeps
+// running. Mirror their changed buttons without serializing every frame.
+EMSCRIPTEN_KEEPALIVE unsigned docs_transitions() {
+    return (app.docs.spells().rewinding() ? 1u : 0u) | (app.docs.demo().traveling() ? 2u : 0u) |
+           (app.docs.spells().animating() ? 4u : 0u) | (app.docs.demo().returning() ? 8u : 0u);
+}
+EMSCRIPTEN_KEEPALIVE void docs_seek(uint32_t ms) {
+    if (app.reading && !app.ui.pointer_active()) {
+        app.docs.seek(ms);
+        dirty = true;
+    }
+}
+EMSCRIPTEN_KEEPALIVE uint32_t docs_time() {
+    return app.docs.spells().time();
+}
+EMSCRIPTEN_KEEPALIVE uint32_t docs_end() {
+    return app.docs.spells().end();
+}
+EMSCRIPTEN_KEEPALIVE bool docs_aiming() {
+    return app.ui.hovered().view() == "spell.aim";
+}
+EMSCRIPTEN_KEEPALIVE void docs_picture(unsigned index, float aspect) {
+    app.docs.picture(index, aspect);
+    dirty = true;
+}
+EMSCRIPTEN_KEEPALIVE int docs_heading() {
+    const auto& d = app.docs;
+    int current = -1;
+    for (uint16_t i = 0; i < d.page().heading_count(); ++i) {
+        if (d.heading_y(i) > d.offset() + 48) {
+            break;
+        }
+        current = int(i);
+    }
+    return current;
+}
+EMSCRIPTEN_KEEPALIVE const char* docs_source() {
+    static char source[512];
+    const auto& d = app.docs;
+    const auto& model = d.demo();
+    std::snprintf(source, sizeof source,
+                  "#include <rift/fx/library.hpp>\n"
+                  "namespace lib = rift::fx::library;\n\n"
+                  "auto sample_frame(std::array<rift::fx::Mark, lib::full_marks>& marks) {\n"
+                  "    auto cue = lib::cast(lib::Kind::%s, %u, 42);\n"
+                  "    cue.surface = lib::Surface::water;\n"
+                  "    cue.source_x = %d;\n"
+                  "    cue.source_y = -32;\n"
+                  "    return lib::sample(marks, cue);\n"
+                  "}\n",
+                  model.effect_id().data(), model.time(),
+                  model.source_x(d.geometry().column, d.geometry().scale));
+    return source;
+}
+EMSCRIPTEN_KEEPALIVE const char* docs_spell_source() {
+    static char source[512];
+    const auto cue = app.docs.spells().sample();
+    std::snprintf(source, sizeof source,
+                  "#include <rift/fx/elemental.hpp>\n"
+                  "namespace lib = rift::fx::library;\n\n"
+                  "// Pass %u for the peak. The effect ends at %u ms.\n"
+                  "auto sample_spell(std::span<rift::fx::Mark, lib::compact_marks> marks,\n"
+                  "                  uint32_t age_ms = %u) {\n"
+                  "    auto cue = lib::cast(lib::Kind::%s, age_ms, 42);\n"
+                  "    return lib::elemental::sample(marks, cue);\n"
+                  "}\n",
+                  starfall::moves[size_t(cue.kind)].peak,
+                  fx::library::catalog[size_t(cue.kind)].time.end_ms, cue.age_ms,
+                  starfall::moves[size_t(cue.kind)].id + 3);
+    return source;
 }
 EMSCRIPTEN_KEEPALIVE void docs_anchor(int heading) {
     app.docs.anchor(heading);
@@ -251,12 +338,14 @@ EMSCRIPTEN_KEEPALIVE void key_input(int key) {
     }
 }
 
-EMSCRIPTEN_KEEPALIVE void axes(int16_t x, int16_t y, double ms) {
+EMSCRIPTEN_KEEPALIVE bool axes(int16_t x, int16_t y, double ms) {
     Event e{};
     if (stick.sample(x, y, uint64_t(ms), e)) {
         (void)client.input(e);
         dirty = true;
+        return true;
     }
+    return false;
 }
 
 EMSCRIPTEN_KEEPALIVE void semantic(unsigned index, bool press) {
@@ -276,7 +365,7 @@ EMSCRIPTEN_KEEPALIVE bool pending_frame() {
     return dirty;
 }
 EMSCRIPTEN_KEEPALIVE bool redraw() {
-    return dirty || (!app.reading && app.lab.animating());
+    return dirty || app.animating();
 }
 EMSCRIPTEN_KEEPALIVE bool hovering() {
     return bool(app.ui.hovered());
@@ -285,7 +374,7 @@ EMSCRIPTEN_KEEPALIVE bool boosting() {
     return !app.reading && app.cover && app.flight.remaining > 0;
 }
 EMSCRIPTEN_KEEPALIVE bool running() {
-    return !app.reading && app.lab.animating();
+    return app.animating();
 }
 EMSCRIPTEN_KEEPALIVE size_t capacity() {
     return quad_limit;
@@ -300,7 +389,7 @@ EMSCRIPTEN_KEEPALIVE const Frame* build_frame(int w, int h, float density, uint3
     if (port.screen != view.screen || port.scale != view.scale) {
         cancel_input();
     }
-    if (!app.reading && app.lab.animating()) {
+    if (app.animating()) {
         client.advance(interrupted ? 0 : std::min(elapsed, 100u));
     }
     const double start = emscripten_get_now();
@@ -313,12 +402,14 @@ EMSCRIPTEN_KEEPALIVE const Frame* build_frame(int w, int h, float density, uint3
         return nullptr;
     }
     const auto v = app.ui.view();
-    // One texture per document: the lab atlas on the home page, the reader's on docs pages.
-    const uint16_t page = app.reading ? 2 : 1;
+    // Page 1 is the lab. The reader uses 2 for text, 3 for Starfall
+    // and 4 onward for the current article's illustrations.
     size_t next = 0;
     for (const auto& batch : v.batches) {
         if (batch.first != next || !batch.count || batch.count > v.quads.size() - next ||
-            batch.page != page || (app.reading && batch.material) || !valid(batch.clip) || batch.clip.empty()) {
+            (app.reading ? batch.page < 2 || batch.page > 3 + reader::picture_limit
+                         : batch.page != 1) ||
+            batch.material || !valid(batch.clip) || batch.clip.empty()) {
             cancel_input();
             return nullptr;
         }
@@ -353,15 +444,35 @@ EMSCRIPTEN_KEEPALIVE void submitted() {
 
 EMSCRIPTEN_KEEPALIVE const char* inspect() {
     if (app.reading) {
-        static std::array<char, agent::snapshot_bytes + 256> bytes{};
+        static constexpr size_t header = 1024;
+        static std::array<char, agent::snapshot_bytes + header> bytes{};
         const auto& d = app.docs;
+        const auto& demo = d.demo();
+        const auto status = demo.status();
+        const auto route = demo.route();
+        const auto& spells = d.spells();
+        const auto cue = spells.sample();
         const int prefix = std::snprintf(
-            bytes.data(), 254,
+            bytes.data(), header - 2,
             "{\"schema\":1,\"page\":\"docs\",\"current\":%u,\"offset\":%.2f,\"max\":%.2f,"
-            "\"layouts\":%u,\"menu\":%s,\"phone\":%s,\"ui\":",
+            "\"layouts\":%u,\"menu\":%s,\"phone\":%s,\"running\":%s,\"hits\":%u,\"rewinding\":%s,"
+            "\"paused\":%s,\"demo\":\"%.*s\",\"effect\":\"%s\",\"time_ms\":%u,\"code\":%s,"
+            "\"book\":%s,\"spell_ms\":%u,\"spell_end\":%u,\"spell_age\":%u,\"spell_effect\":\"%s\","
+            "\"spell_running\":%s,\"step\":\"%s\",\"trip\":%.4f,\"trip_rewinding\":%s,"
+            "\"destination\":\"%s\",\"traveling\":%s,\"can_travel\":%s,\"travel_label\":\"%s\","
+            "\"check\":\"%s\",\"ui\":",
             unsigned(d.page().current()), d.offset(), d.max_offset(), d.layouts(),
-            d.menu() ? "true" : "false", d.geometry().phone ? "true" : "false");
-        if (prefix < 0 || prefix >= 254) {
+            d.menu() ? "true" : "false", d.geometry().phone ? "true" : "false",
+            d.animating() ? "true" : "false", unsigned(d.spells().count()),
+            d.spells().rewinding() ? "true" : "false", demo.paused() ? "true" : "false",
+            int(status.size()), status.empty() ? "" : status.data(),
+            demo.theatre() ? demo.effect_id().data() : "", demo.time(), demo.code() ? "true" : "false",
+            d.book() ? "true" : "false", spells.time(), spells.end(), cue.age_ms,
+            starfall::moves[size_t(cue.kind)].id + 3, spells.animating() ? "true" : "false",
+            reader::Lesson::step(spells), demo.trip(), demo.returning() ? "true" : "false",
+            route.selected, route.traveling ? "true" : "false", route.enabled ? "true" : "false",
+            route.label, d.layout().trace.empty() ? "" : demo.check_result());
+        if (prefix < 0 || size_t(prefix) >= header - 2) {
             return nullptr;
         }
         const auto result =

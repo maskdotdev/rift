@@ -112,14 +112,22 @@ Fault Page::parse(std::span<const std::byte> bytes) {
     // every docs.link.N. A span may continue the previous link or open the next.
     std::array<uint16_t, link_limit> link_spans{};
     uint32_t next_link = 0;
+    bool has_actions = false;
     for (size_t i = 0; i < spans; ++i) {
         const auto* s = p + span_at + i * span_record_bytes;
         const uint32_t offset = u32(s);
         const uint16_t length = u16(s + 4), link = u16(s + 6);
         const auto bits = uint8_t(s[8]);
-        if ((bits & ~style::all) || uint8_t(s[9]) || uint8_t(s[10]) || uint8_t(s[11]) ||
+        const auto action = Action(uint8_t(s[9]));
+        if ((bits & ~style::all) || action > Action::halfway || uint8_t(s[10]) || uint8_t(s[11]) ||
             length > span_bytes || !in_text(offset, length)) {
             return Fault::span;
+        }
+        if (action != Action::none) {
+            if (bits != (style::strong | style::link) || link != next_link || !length) {
+                return Fault::span;
+            }
+            has_actions = true;
         }
         if (!printable(text(offset, length))) {
             return Fault::text;
@@ -141,7 +149,9 @@ Fault Page::parse(std::span<const std::byte> bytes) {
         return Fault::link;
     }
 
-    uint32_t cursor = 0, heading = 0, code = 0, cells_left = 0;
+    uint32_t cursor = 0, heading = 0, code = 0, cells_left = 0, pictures = 0;
+    Demo demo = Demo::none;
+    bool lesson = false, trace = false;
     for (size_t i = 0; i < blocks; ++i) {
         const auto* b = p + block_at + i * block_bytes;
         const auto kind = uint8_t(b[0]), a = uint8_t(b[1]);
@@ -213,7 +223,7 @@ Fault Page::parse(std::span<const std::byte> bytes) {
             --cells_left;
             break;
         case Kind::image:
-            if (a || count != 1 || value >= links) {
+            if (a != pictures++ || a >= picture_limit || count != 1 || value >= links) {
                 return Fault::image;
             }
             if (u16(p + span_at + first * span_record_bytes + 6) != value ||
@@ -221,11 +231,34 @@ Fault Page::parse(std::span<const std::byte> bytes) {
                 return Fault::image;
             }
             break;
+        case Kind::demo:
+            if (!a || a > uint8_t(Demo::controls) || value || count || demo != Demo::none) {
+                return Fault::block;
+            }
+            // The intro is drawn as the backdrop of the first title.
+            if (Demo(a) == Demo::intro && (i != 1 || Kind(uint8_t(p[block_at])) != Kind::heading ||
+                                           uint8_t(p[block_at + 1]) != 1 || !u16(p + block_at + 6))) {
+                return Fault::block;
+            }
+            demo = Demo(a);
+            break;
+        case Kind::lesson:
+            if (lesson || a || value || count) {
+                return Fault::block;
+            }
+            lesson = true;
+            break;
+        case Kind::trace:
+            if (trace || demo != Demo::waystone || a || value || count) {
+                return Fault::block;
+            }
+            trace = true;
+            break;
         default:
             return Fault::block;
         }
     }
-    if (cursor != spans) {
+    if (cursor != spans || (has_actions && (!lesson || demo != Demo::waystone))) {
         return Fault::block;
     }
     if (cells_left) {
@@ -236,6 +269,7 @@ Fault Page::parse(std::span<const std::byte> bytes) {
     }
 
     data_ = p;
+    demo_ = demo;
     nav_at_ = uint32_t(nav_at);
     block_at_ = uint32_t(block_at);
     span_at_ = uint32_t(span_at);
