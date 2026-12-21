@@ -64,6 +64,9 @@ struct Runtime final {
         if (pad) {
             SDL_CloseGamepad(pad);
         }
+#ifndef RIFT_LIVE
+        sdl::release_pages(game.client.app);
+#endif
         textures.release();
         if (renderer) {
             SDL_DestroyRenderer(renderer);
@@ -188,6 +191,9 @@ bool Runtime::iterate() {
         return true;
     }
     if (reset_pending) {
+#ifndef RIFT_LIVE
+        sdl::release_pages(game.client.app);
+#endif
         if (!load()) {
             return false;
         }
@@ -259,8 +265,12 @@ bool Runtime::iterate() {
         return false;
     }
     const auto frame = game.ui().view();
+    auto pages = textures.pages();
+#ifndef RIFT_LIVE
+    pages = sdl::draw_pages(game.client.app, renderer, pages);
+#endif
     if (!SDL_SetRenderDrawColor(renderer, 6, 18, 22, 255) || !SDL_RenderClear(renderer) ||
-        !painter.draw(renderer, frame, textures.pages(), port.scale)) {
+        !painter.draw(renderer, frame, pages, port.scale)) {
         return false;
     }
     if (snapshot) {

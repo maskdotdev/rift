@@ -347,6 +347,26 @@ void pixels() {
     CHECK(atlas.pages().size() == 2 && atlas.pages()[1] == nearest);
     CHECK(atlas.load(sw, "", right_size));
     const auto* texture_before = atlas.pages()[0];
+    // The application may add temporary pages for one draw. Reset and shutdown
+    // must retire these before the host destroys its textures or renderer.
+    struct Static {} fixed;
+    struct Streaming {
+        std::array<SDL_Texture*, 2> slots{};
+        SDL_Texture* extra;
+        void release_textures() { slots = {}; }
+        std::span<SDL_Texture* const> texture_pages(SDL_Renderer* renderer,
+                                                   std::span<SDL_Texture* const> base) {
+            CHECK(renderer && base.size() == 1);
+            slots = {base.front(), extra};
+            return slots;
+        }
+    } dynamic{{}, texture};
+    CHECK(sdl::draw_pages(fixed, sw, atlas.pages()).data() == atlas.pages().data());
+    sdl::release_pages(fixed);
+    const auto pages = sdl::draw_pages(dynamic, sw, atlas.pages());
+    CHECK(pages.size() == 2 && pages[0] == texture_before && pages[1] == texture);
+    sdl::release_pages(dynamic);
+    CHECK(!dynamic.slots[0] && !dynamic.slots[1] && atlas.pages()[0] == texture_before);
     CHECK(!atlas.load(sw, "", wrong_size));
     CHECK(atlas.pages().size() == 1 && atlas.pages()[0] == texture_before);
     atlas.release();

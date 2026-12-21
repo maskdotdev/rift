@@ -77,6 +77,26 @@ class Textures final {
         return true;
     }
 };
+// A native game can supply additional renderer-owned pages between composing
+// and drawing. The returned span and its textures must live through the draw.
+// Never replace a page used by the published view with a different image.
+template <typename App>
+std::span<SDL_Texture* const> draw_pages(App& app, SDL_Renderer* renderer,
+                                         std::span<SDL_Texture* const> fixed) {
+    if constexpr (requires { app.texture_pages(renderer, fixed); }) {
+        static_assert(requires { app.release_textures(); });
+        return app.texture_pages(renderer, fixed);
+    } else {
+        return fixed;
+    }
+}
+
+// The renderer is still alive. Called before reset and before shutdown.
+template <typename App> void release_pages(App& app) {
+    if constexpr (requires { app.release_textures(); }) {
+        app.release_textures();
+    }
+}
 inline bool present(rift::sdl::Presenter& painter, SDL_Renderer* renderer, const Textures& textures,
                     rift::View view, float scale) {
     return SDL_SetRenderDrawColor(renderer, 6, 18, 22, 255) && SDL_RenderClear(renderer) &&
