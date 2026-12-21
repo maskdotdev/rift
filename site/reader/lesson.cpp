@@ -42,7 +42,7 @@ Rect Lesson::control(Rect r, size_t i) {
 
 const char* Lesson::step(const Spells& history) {
     if (history.rewinding()) {
-        return "Watch the letters fly back.";
+        return "Watch the ink mend itself.";
     }
     if (history.full()) {
         return "Rewind to restore the page.";
@@ -50,8 +50,11 @@ const char* Lesson::step(const Spells& history) {
     if (history.count() > 1 && history.targeted()) {
         return "Press Rewind to mend the page.";
     }
-    if (history.count()) {
-        return "Now tap a word in the article.";
+    if (const auto* strike = history.current()) {
+        constexpr const char* next[]{"Tap a word to set it on fire.", "Tap a word to freeze it.",
+                                     "Tap a word to electrify it.", "Tap a word to pull it apart."};
+        static_assert(std::size(next) == size_t(Spell::rewind));
+        return next[size_t(strike->spell)];
     }
     return history.completed() ? "Page restored. Try another spell."
                                : "Pick a spell to hit the heading.";

@@ -1,5 +1,6 @@
 // The reader has one Markdown article. The canvas paints it, and native
 // links, headings, controls and text remain available to the browser.
+export { ink } from "./ink.mjs";
 const $ = (id) => document.getElementById(id);
 const finder = $("finder");
 const query = $("query");

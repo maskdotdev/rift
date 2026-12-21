@@ -510,6 +510,7 @@ void playground(App& app, const std::vector<std::byte>& overview,
     v = frame(app, desk);
     CHECK(v.find("spell.frost")->selected && !d.animating() && !d.take_link());
     CHECK(d.spells().count() == 1);
+    CHECK(d.spells().strikes().front().source == reader::Spells::Source::wand);
     press(app, middle(v, "spell.rewind"));
     CHECK(!d.spells().count());
     label("FX library", "controlled motion");
@@ -893,6 +894,80 @@ void spells(App& app, const std::vector<std::byte>& article) {
     CHECK(v.find("spell.rewind") && d.link_rect(0) == origin);
 }
 
+void elemental_text(App& app, const std::vector<std::byte>& tutorial) {
+    using namespace reader;
+    label("tutorial", "the spell changes the glyphs, even after the last mark fades");
+    auto& d = app.app.docs;
+    const auto port = reader::viewport(1280, 800, 1);
+    d.reduce_motion(false);
+    CHECK(load(app, tutorial, 1) == Fault::none);
+    const auto shaded = [](View v, size_t slot) {
+        size_t count = 0;
+        for (const auto& b : v.batches) {
+            if (b.material != slot) {
+                continue;
+            }
+            CHECK(b.page == 2 && slot <= v.materials.size());
+            for (const auto& q : v.quads.subspan(b.first, b.count)) {
+                CHECK(q.uv != atlas::white.uv);
+                ++count;
+            }
+        }
+        return count;
+    };
+    auto v = frame(app, port);
+    CHECK(v.materials.empty());
+    for (size_t i = 0; i < size_t(Spell::rewind); ++i) {
+        press(app, middle(v, runes[i].id));
+        const auto& hit = d.spells().strikes().back();
+        CHECK(d.layout().dial.contains(hit.at));
+        const auto peak_ms = starfall::moves[size_t(runes[i].effect)].peak;
+        d.seek(hit.birth + peak_ms);
+        v = frame(app, port);
+        CHECK(shaded(v, i + 1) >= 6);
+        CHECK(v.materials[i].params[0][0] == float(i));
+        d.seek(d.spells().end());
+        v = frame(app, port);
+        CHECK(!d.animating() && shaded(v, i + 1) >= 8);
+        CHECK(v.find("lesson.copy") && v.find("spell.rewind")->enabled);
+    }
+    // A direct strike also shades the smaller body font. Reading or
+    // scrubbing back before it must leave the earlier heading intact.
+    const auto before = d.spells().end();
+    press(app, {751, 323});
+    CHECK(d.spells().count() == 5 && d.spells().targeted());
+    d.advance(2000);
+    v = frame(app, port);
+    CHECK(shaded(v, 5) >= 5 && shaded(v, 4) >= 8);
+    d.seek(before);
+    v = frame(app, port);
+    CHECK(shaded(v, 5) == 0 && shaded(v, 4) >= 8);
+    press(app, middle(v, "spell.rewind"));
+    d.advance(4600);
+    CHECK(frame(app, port).materials.empty());
+
+    // Repeated key presses can put all eight cues on the same millisecond.
+    // Include a tall article and the peak mark counts as well as the
+    // catalogue's artistic peaks. The transaction must still fit.
+    label("tutorial", "eight concurrent full-detail casts");
+    for (const auto viewport : {port, reader::viewport(390, 844, 1), reader::viewport(1440, 2000, 1)}) {
+        for (size_t i = 0; i < size_t(Spell::rewind); ++i) {
+            CHECK(load(app, tutorial, 1) == Fault::none);
+            for (size_t n = 0; n < Spells::limit; ++n) {
+                press(app, middle(frame(app, viewport), runes[i].id));
+            }
+            CHECK(d.spells().full());
+            for (const uint32_t ms : {90u, 198u, 285u, 365u, 407u, 565u, 601u, 621u, 663u, 672u, 703u,
+                                      782u, 920u, 1130u, 1710u}) {
+                d.seek(ms);
+                v = frame(app, viewport);
+                CHECK(v.materials.size() == Spells::limit && v.batches.size() < batch_limit);
+                CHECK(v.find("spell.rewind")->enabled);
+            }
+        }
+    }
+}
+
 void spell_timeline() {
     using reader::Spell;
     reader::Spells history;
@@ -931,14 +1006,14 @@ void spell_timeline() {
     history.rewind(true);
     CHECK(!history.count() && !history.animating());
 
-    // A second impact on a fallen letter must start at its current pose.
+    // A second impact on charred ink must start at its current pose.
     // Scrub across the handoff in both directions, one millisecond at a time.
     history.cast(Spell::fire, p, 34, false);
     history.advance(1380);
-    const auto fallen = history.pose(test, 31, base);
-    CHECK(fallen.delta.y > 80);
+    const auto charred = history.pose(test, 31, base);
+    CHECK(charred.material == 1 && charred.strength > .99f && std::abs(charred.delta.y) < 12);
     history.cast(Spell::frost, p, 34, false);
-    auto last = fallen;
+    auto last = charred;
     for (int pass = 0; pass < 2; ++pass) {
         for (int ms = 0; ms < 500; ++ms) {
             history.advance(1);
@@ -949,11 +1024,11 @@ void spell_timeline() {
             last = now;
         }
         if (pass == 0) {
-            CHECK(last.delta != fallen.delta);
+            CHECK(last.delta != charred.delta);
             history.rewind(false);
         }
     }
-    CHECK(last.delta == fallen.delta && last.angle == fallen.angle);
+    CHECK(last.delta == charred.delta && last.angle == charred.angle);
 }
 
 // Compare the draw lists of the actual caster, clock and effect, including
@@ -976,6 +1051,20 @@ void reversible_frames(Ui& forward_ui, Ui& reverse_ui) {
     };
     forward_ui.cancel();
     for (const auto kind : {Spell::fire, Spell::frost, Spell::bolt, Spell::abyss}) {
+        // Cover the unoccluded full recipe, with the target well inside
+        // the clip. A compact sampler could pass reversibility on its own.
+        const auto effect = reader::runes[size_t(kind)].effect;
+        const auto cue = reader::lib::cast(effect, starfall::moves[size_t(effect)].peak, 42);
+        std::array<fx::Mark, reader::lib::full_marks> marks;
+        const auto recipe = reader::lib::elemental::sample(marks, cue);
+        CHECK(recipe.marks.size() > reader::lib::compact_marks && !recipe.omitted);
+        Spells burst;
+        burst.cast(kind, {620, 420}, 41, false);
+        burst.advance(cue.age_ms);
+        CHECK(compose(forward_ui, port, 3, reader::atlas::white, [&] {
+                  burst.effects(forward_ui, {}, port.screen, 1, {}, {}, {}, {});
+              }) == Error::ok);
+        CHECK(forward_ui.view().quads.size() >= recipe.marks.size());
         Spells run;
         run.cast(kind, {151, 132}, 41, false, Spells::Source::wand);
         for (uint32_t t : {47u, 132u, 231u, reader::timing(kind).impact_ms, 508u, 702u, 1100u}) {
@@ -990,6 +1079,8 @@ void reversible_frames(Ui& forward_ui, Ui& reverse_ui) {
             const auto b = render(reverse_ui, reverse);
             CHECK(!a.quads.empty() && a.quads.size() == b.quads.size() &&
                   a.batches.size() == b.batches.size());
+            CHECK(a.materials.size() == 1 && b.materials.size() == 1 &&
+                  a.materials[0].params == b.materials[0].params);
             for (size_t i = 0; i < a.quads.size(); ++i) {
                 const auto& x = a.quads[i];
                 const auto& y = b.quads[i];
@@ -998,7 +1089,8 @@ void reversible_frames(Ui& forward_ui, Ui& reverse_ui) {
             for (size_t i = 0; i < a.batches.size(); ++i) {
                 const auto& x = a.batches[i];
                 const auto& y = b.batches[i];
-                CHECK(x.clip == y.clip && x.first == y.first && x.count == y.count && x.page == y.page);
+                CHECK(x.clip == y.clip && x.first == y.first && x.count == y.count &&
+                      x.page == y.page && x.material == y.material);
             }
         }
     }
@@ -1409,6 +1501,7 @@ int main(int argc, char** argv) {
     playground(*app, find("index"), find("tutorial"), find("accessibility"), find("fx-library"));
     catalogue(*app, find("fx-library"), find("combat-fx"));
     spells(*app, find("project"));
+    elemental_text(*app, find("tutorial"));
     spell_timeline();
     reversible_frames(app->app.ui, *reverse_ui);
     spell_limits(*app, find("project"));

@@ -119,15 +119,18 @@ std::array<Vertex, 4 * quad_limit> vertices;
 static_assert(vertices.size() <= 65536);
 static_assert(sizeof(Vertex) == 20 && offsetof(Vertex, uv) == 8 && offsetof(Vertex, tint) == 16);
 static_assert(sizeof(Batch) == 28 && offsetof(Batch, clip) == 0 && offsetof(Batch, first) == 16 &&
-              offsetof(Batch, count) == 20 && offsetof(Batch, page) == 24);
+              offsetof(Batch, count) == 20 && offsetof(Batch, page) == 24 &&
+              offsetof(Batch, material) == 26);
+static_assert(sizeof(Material) == 132 && offsetof(Material, params) == 4 && parameter_count == 8);
 struct Frame {
     const Vertex* data;
     size_t quad_count;
     const Batch* batches;
     size_t batch_count;
     float scale;
+    const Material* materials;
 };
-static_assert(sizeof(Frame) == 20);
+static_assert(sizeof(Frame) == 24 && offsetof(Frame, materials) == 20);
 Frame frame{};
 
 bool activate(std::string_view id) {
@@ -258,7 +261,7 @@ EMSCRIPTEN_KEEPALIVE const char* docs_spell_source() {
                   "#include <rift/fx/elemental.hpp>\n"
                   "namespace lib = rift::fx::library;\n\n"
                   "// Pass %u for the peak. The effect ends at %u ms.\n"
-                  "auto sample_spell(std::span<rift::fx::Mark, lib::compact_marks> marks,\n"
+                  "auto sample_spell(std::span<rift::fx::Mark, lib::full_marks> marks,\n"
                   "                  uint32_t age_ms = %u) {\n"
                   "    auto cue = lib::cast(lib::Kind::%s, age_ms, 42);\n"
                   "    return lib::elemental::sample(marks, cue);\n"
@@ -406,10 +409,14 @@ EMSCRIPTEN_KEEPALIVE const Frame* build_frame(int w, int h, float density, uint3
     // and 4 onward for the current article's illustrations.
     size_t next = 0;
     for (const auto& batch : v.batches) {
+        // Only font masks may use the reader's elemental ink program.
+        const bool bad_ink =
+            batch.material && (!app.reading || batch.page != 2 || batch.material > v.materials.size() ||
+                               v.materials[batch.material - 1].shader != 1);
         if (batch.first != next || !batch.count || batch.count > v.quads.size() - next ||
             (app.reading ? batch.page < 2 || batch.page > 3 + reader::picture_limit
                          : batch.page != 1) ||
-            batch.material || !valid(batch.clip) || batch.clip.empty()) {
+            bad_ink || !valid(batch.clip) || batch.clip.empty()) {
             cancel_input();
             return nullptr;
         }
@@ -431,7 +438,7 @@ EMSCRIPTEN_KEEPALIVE const Frame* build_frame(int w, int h, float density, uint3
         *dst++ = {q.xy[2], {r.right(), r.bottom()}, q.bottom};
         *dst++ = {q.xy[3], {r.x, r.bottom()}, q.bottom};
     }
-    frame = {vertices.data(), next, v.batches.data(), v.batches.size(), port.scale};
+    frame = {vertices.data(), next, v.batches.data(), v.batches.size(), port.scale, v.materials.data()};
     return &frame;
 }
 

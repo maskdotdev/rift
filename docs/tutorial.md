@@ -9,25 +9,30 @@ Press **Rewind** to send both the marker and the flames back in time.
 
 Cast **Fire** at this heading. Stop at **318 ms** to see it hit or
 **601 ms** to see the flames rise. Tap another word in this paragraph
-to break the line. Press **Rewind** to watch the letters fly home.
+to set it on fire. Press **Rewind** to restore the ink.
 
-Turn the clock or drag the timeline. Watch the age change in the call
-to `lib::cast`. The beacon and the burning letters use the same spell,
-Inferno. Give it the same age and seed again and you get the same marks.
-The guide also uses the age to place each letter.
+Try Frost to grow icicles under the letters, Bolt to send sparks between
+them, or Void to pull them into an eclipse. Turn the clock or drag the
+timeline. Watch the age change in the call to `lib::cast`.
+
+The beacon and the heading use the same spell, Inferno. Give it the same
+age and seed and you get the same marks. The reader also passes that age
+to a [fragment shader](shaders.md) that reads each letter's shape. That's
+how flames can follow the curve of an S and leave a charred edge behind.
+This function samples the burst.
 
 ```cpp
 #include <rift/fx/elemental.hpp>
 
 namespace lib = rift::fx::library;
 
-auto fire(std::span<rift::fx::Mark, lib::compact_marks> marks, uint32_t age_ms) {
+auto fire(std::span<rift::fx::Mark, lib::full_marks> marks, uint32_t age_ms) {
     auto cue = lib::cast(lib::Kind::inferno, age_ms, 42);
     return lib::elemental::sample(marks, cue);
 }
 ```
 
-The buffer holds 144 marks. The [FX guide](fx-library.md#render-within-a-fixed-budget)
+The buffer holds up to 1,024 marks. The [FX guide](fx-library.md#render-within-a-fixed-budget)
 shows how to draw them. You'll [add the beacon](#light-the-destination)
 to the starter once you have the island running.
 
@@ -150,7 +155,7 @@ inline void beacon(rift::Ui& ui, rift::Point target, float t, float scale) {
     namespace lib = rift::fx::library;
     constexpr auto fire = lib::Kind::inferno;
     constexpr auto end = lib::lookup(fire)->time.end_ms;
-    std::array<rift::fx::Mark, lib::compact_marks> marks;
+    std::array<rift::fx::Mark, lib::full_marks> marks;
     const auto cue = lib::cast(fire, uint32_t(t * end), 42);
     const auto frame = lib::elemental::sample(marks, cue);
     const int px = std::max(1, int(std::round(scale * .75f)));

@@ -1345,12 +1345,10 @@ void Reader::cast(Spell spell, const Point* at, Spells::Source source) {
         page_.demo() == Demo::intro && shows_demo() &&
         geo_.content.contains(Playground::wand(
             layout_.demo.shifted(geo_.column_x, geo_.content.y - float(offset())), geo_.scale));
-    if (source == Spells::Source::margin) {
-        if (wand) {
-            source = Spells::Source::wand;
-        } else if (inline_spells()) {
-            source = Spells::Source::rune;
-        }
+    if (wand) {
+        source = Spells::Source::wand;
+    } else if (source == Spells::Source::margin && inline_spells()) {
+        source = Spells::Source::rune;
     }
     spells_.cast(spell, spot.at, spot.byte, reduced_, source, at && spot.byte != UINT32_MAX);
     if (copied_ == -3) {
@@ -1526,8 +1524,8 @@ bool Reader::intent(Name name) {
     for (size_t i = 0; i < size_t(Spell::rewind); ++i) {
         if (k == runes[i].id) {
             const auto* aim = steering_ == Spell(i) ? &cursor_ : nullptr;
-            const bool first = !aim && !spells_.count() && !layout_.dial.empty() && inline_spells();
-            cast(Spell(i), aim, first ? Spells::Source::rune : Spells::Source::margin);
+            const bool lesson = !aim && inline_spells();
+            cast(Spell(i), aim, lesson ? Spells::Source::rune : Spells::Source::margin);
             steering_ = Spell::count;
             return true;
         }
@@ -1820,6 +1818,8 @@ void Reader::paint_content(Ui& ui) const {
     const uint32_t h0 = band_start(first, &Band::hits), hit_end = (last - 1)->hits;
     std::array<State, control_limit> states{};
     std::array<char, label_bytes + 1> text{};
+    std::array<Spells::Letter, Spells::letter_limit> letters;
+    size_t struck = 0;
     for (uint32_t h = h0; h < hit_end; ++h) {
         const Hit& hit = o.hits[h];
         const Rect r = hit.r.shifted(ox, oy);
@@ -1944,17 +1944,15 @@ void Reader::paint_content(Ui& ui) const {
                                : timestamp && !s.hot            ? art::gold
                                                                 : ink(run.role, run.style, s);
             glyphs(page_, run, t, [&](uint32_t byte, Rect r, Image image) {
-                if (spells_.count() && run.hit == no_hit) {
-                    const float floor = run.role == title                          ? o.demo.bottom()
-                                        : i == o.lesson_heading && !o.dial.empty() ? o.dial.bottom()
-                                                                                   : b->bottom;
-                    const float drop = floor - r.center().y - std::max(r.w, r.h) * .56f - 3;
-                    const auto pose = spells_.pose(r.center(), byte, color, drop);
-                    ui.sprite(r.shifted(ox + pose.delta.x, oy + pose.delta.y), image, {pose.angle},
-                              pose.ink);
-                } else {
-                    ui.image(r.shifted(ox, oy), image, color);
+                if (spells_.count() && run.hit == no_hit && struck < letters.size()) {
+                    const auto pose = spells_.pose(r.center(), byte, color, f.size);
+                    if (pose.material) {
+                        letters[struck++] = {r.shifted(ox + pose.delta.x, oy + pose.delta.y), image,
+                                             pose, byte};
+                        return;
+                    }
                 }
+                ui.image(r.shifted(ox, oy), image, color);
             });
             if (action != Action::none) {
                 ui.fill({x, base + 3, run.w, s.hot || s.pressed ? 2.f : 1.f}, color);
@@ -1980,7 +1978,7 @@ void Reader::paint_content(Ui& ui) const {
     }
     spells_.effects(ui, {ox, oy}, g.content, g.scale, Playground::wand(o.demo.shifted(ox, oy), g.scale),
                     o.lesson.shifted(ox, oy), o.fire_word.shifted(ox, oy).center(),
-                    Lesson::face(o.dial.shifted(ox, oy)).center());
+                    Lesson::face(o.dial.shifted(ox, oy)).center(), {letters.data(), struck});
     if (steering_ != Spell::count) {
         const Point target = landing(&cursor_).at;
         Spells::sight(ui, cursor_, {ox + target.x, oy + target.y}, steering_, g.content);

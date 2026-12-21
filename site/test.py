@@ -518,7 +518,7 @@ def reader(browser, url, axe=None):
     click("c.id === 'lesson.copy'")
     page.wait_for_function("() => navigator.clipboard.readText().then(t => t.includes('age_ms = 601'))")
     snippet = page.evaluate("navigator.clipboard.readText()")
-    assert "lib::Kind::inferno" in snippet and "elemental::sample" in snippet
+    assert "lib::Kind::inferno" in snippet and "elemental::sample" in snippet and "lib::full_marks" in snippet
     compiled(snippet)
     click("c.id === 'lesson.play'")
     expect("s.spell_running && s.spell_ms > 660")
@@ -542,6 +542,28 @@ def reader(browser, url, axe=None):
     click("c.label === 'Rewind spell'")
     expect("!s.running && !s.hits && s.spell_ms === 0")
     assert page.screenshot(clip=title) == intact
+    # The glyph material survives the last particle. Each spell has a
+    # distinct result and seeking back to its peak reproduces the same ink.
+    finishes = set()
+    for name, age in [("fire", 601), ("frost", 621), ("bolt", 407), ("void", 782)]:
+        click(f"c.id === 'spell.{name}'")
+        expect("s.hits === 1 && !s.running && s.spell_ms === s.spell_end")
+        end = page.screenshot(clip=title)
+        assert end != intact and end not in finishes
+        finishes.add(end)
+        slider.fill(str(age))
+        expect(f"s.spell_age === {age} && !s.running")
+        sample = page.screenshot(clip=title)
+        assert sample not in (intact, end)
+        slider.fill("0")
+        expect("s.spell_age === 0")
+        assert page.screenshot(clip=title) == intact
+        slider.fill(str(age))
+        expect(f"s.spell_age === {age}")
+        assert page.screenshot(clip=title) == sample
+        click("c.id === 'spell.rewind'")
+        expect("!s.running && !s.hits")
+        assert page.screenshot(clip=title) == intact
     page.emulate_media(reduced_motion="no-preference")
     # Selecting a named frame inspects that cast even when a newer
     # spell overlaps it. The copied function must match the live code.

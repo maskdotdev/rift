@@ -15,7 +15,9 @@ the same scroll position.
 
 Open [Rewind a spell](../docs/tutorial.md#rewind-a-spell) and click **Fire**
 in the first sentence. The word launches the spell at the heading. Tap another
-word and watch the line break apart. Turn the clock face, drag the timeline or
+word to set it on fire. Frost coats the strokes in ice, Bolt connects letters
+with forks of lightning and Void pulls pieces into an eclipse. The marks left
+on the text stay until you rewind. Turn the clock face, drag the timeline or
 choose **318 ms** and **601 ms** to compare two moments. **Copy** pauses the
 spell and copies a C++ function with the current age as its default argument.
 
@@ -109,8 +111,12 @@ Only `out/site/public` belongs on a web server.
   runs only when the page, the column width or the phone breakpoint changes.
   [reader.mjs](reader.mjs) connects the keyboard, search dialog and native HTML
   controls to the published view. [spells.cpp](reader/spells.cpp) stores a
-  source byte and a time per impact. Each letter's pose is derived from those
-  values, so reflow can move the impact and rewind can retrace its path.
+  source byte and a time per impact. Rift samples the full Starfall projectile
+  and elemental recipes. The struck glyphs sit between the burst and its
+  foreground sparks. The [ink material](ink.mjs) samples each original font
+  mask with the cue's palette and clock. Its vertex alpha carries the strength
+  of the reaction. The original text and link bounds stay in the layout.
+  Reflow moves the impact with the text and rewind retraces its path.
   [tests/reader.cpp](../tests/reader.cpp) covers every page, the examples, spell
   timing, keyboard targeting, corrupt pages and allocation counts natively.
 - Call `window.rift.inspect()` to inspect the submitted frame, including the lab

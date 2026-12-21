@@ -50,6 +50,7 @@ def main():
         OUT / "build/engine.wasm",
         SITE / "site.mjs",
         SITE / "reader.mjs",
+        SITE / "ink.mjs",
         SITE / "draw.mjs",
         SITE / "site.css",
         SITE / "icon.svg",

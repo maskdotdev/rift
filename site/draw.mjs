@@ -5,8 +5,11 @@ layout(location=1) in vec2 texcoords;
 layout(location=2) in vec4 color;
 uniform vec2 scale;
 out vec2 uv;
+out vec2 local;
 out vec4 tint;
 void main() {
+    int corner = gl_VertexID & 3;
+    local = vec2(corner == 1 || corner == 2, corner >= 2);
     uv = texcoords;
     tint = color;
     gl_Position = vec4(position * scale + vec2(-1., 1.), 0., 1.);
@@ -32,21 +35,33 @@ void main() {
     }
 }`;
 
-// The lab's RGBA atlas arrives in parts. The reader uploads one mask atlas.
-export function presenter(gl, engine, uploads, reading = false) {
+function link(gl, source) {
     const program = gl.createProgram();
     function attach(type, source) {
         const shader = gl.createShader(type);
         gl.shaderSource(shader, source);
         gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+            throw new Error(gl.getShaderInfoLog(shader));
         gl.attachShader(program, shader);
         gl.deleteShader(shader);
     }
     attach(gl.VERTEX_SHADER, vertex);
-    attach(gl.FRAGMENT_SHADER, fragment);
+    attach(gl.FRAGMENT_SHADER, source);
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS))
         throw new Error(gl.getProgramInfoLog(program));
+    return program;
+}
+
+// The lab's RGBA atlas arrives in parts. Only the reader loads a mask atlas
+// and an ink program. Ordinary text keeps its small four-tap shader.
+export function presenter(gl, engine, uploads, ink) {
+    const reading = !!ink;
+    const program = link(gl, fragment);
+    const glyph = reading && link(gl, ink);
+    const inkScale = reading && gl.getUniformLocation(glyph, "scale");
+    const params = reading && gl.getUniformLocation(glyph, "param[0]");
     gl.useProgram(program);
     const scale = gl.getUniformLocation(program, "scale");
     const coverage = gl.getUniformLocation(program, "coverage");
@@ -119,16 +134,31 @@ export function presenter(gl, engine, uploads, reading = false) {
             batches = words[frame + 3],
             s = floats[frame + 4];
         gl.viewport(0, 0, w, h);
+        gl.useProgram(program);
         gl.uniform2f(scale, (2 * s) / w, (-2 * s) / h);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, bytes, words[frame], count * 80);
         let b = words[frame + 2] >>> 2;
-        let bound = 0;
+        let bound = 0, slot = 0, mask;
         for (let n = 0; n < batches; ++n, b += 7) {
             const index = words[b + 6] & 0xffff;
+            const material = words[b + 6] >>> 16;
+            if (material !== slot) {
+                gl.useProgram(material ? glyph : program);
+                if (material) {
+                    gl.uniform2f(inkScale, (2 * s) / w, (-2 * s) / h);
+                    // One-based Rift slot, then a program word and eight vec4s.
+                    const start = (words[frame + 5] >>> 2) + (material - 1) * 33 + 1;
+                    gl.uniform4fv(params, floats, start, 32);
+                }
+                slot = material;
+            }
+            if (reading && !slot && mask !== (index === 2)) {
+                mask = index === 2;
+                gl.uniform1i(coverage, mask);
+            }
             if (index !== bound) {
                 if (!textures[index]) throw new Error("Missing page texture");
                 gl.bindTexture(gl.TEXTURE_2D, textures[index]);
-                if (reading) gl.uniform1i(coverage, index === 2);
                 bound = index;
             }
             const x = Math.floor(floats[b] * s),

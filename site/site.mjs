@@ -158,7 +158,7 @@ async function start() {
     ]);
     engine = module;
     if (phase === "failed") return;
-    const gpu = presenter(gl, engine, uploads, reading);
+    const gpu = presenter(gl, engine, uploads, reader?.ink);
     if (art) gpu.page(3, art, true);
     let items = "cold",
         dismiss = 0;

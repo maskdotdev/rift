@@ -42,7 +42,18 @@ class Spells {
         rift::Point delta{};
         float angle = 0;
         rift::Color ink;
+        uint16_t material = 0;
+        float strength = 0;
     };
+    // The article keeps the original font tile for each letter. Draw only
+    // the struck ones between the effect's body and its foreground sparks.
+    struct Letter {
+        rift::Rect bounds;
+        rift::Image image;
+        Pose pose;
+        uint32_t byte;
+    };
+    static constexpr size_t letter_limit = 64 * limit;
     void cast(Spell which, rift::Point p, uint32_t byte, bool reduced, Source from = Source::margin,
               bool directed = false);
     void rewind(bool reduced);
@@ -67,9 +78,10 @@ class Spells {
     lib::Cue sample() const;
     std::span<Strike> strikes() { return {hits_.data(), count_}; }
     std::span<const Strike> strikes() const { return {hits_.data(), count_}; }
-    Pose pose(rift::Point p, uint32_t byte, rift::Color ink, float drop = 200) const;
+    Pose pose(rift::Point p, uint32_t byte, rift::Color ink, float em = 48) const;
     void effects(rift::Ui& ui, rift::Point origin, rift::Rect clip, float scale, rift::Point wand,
-                 rift::Rect lesson, rift::Point word, rift::Point dial) const;
+                 rift::Rect lesson, rift::Point word, rift::Point dial,
+                 std::span<const Letter> letters = {}) const;
     static void sight(rift::Ui& ui, rift::Point at, rift::Point target, Spell spell, rift::Rect clip);
     static void clock(rift::Ui& ui, rift::Point at, float radius, float rotation, rift::Color ink);
 
