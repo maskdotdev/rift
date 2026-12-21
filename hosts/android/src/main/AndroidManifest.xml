@@ -6,13 +6,18 @@
   <application android:label="${riftTitle}" android:allowBackup="false"
       android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
       android:enableOnBackInvokedCallback="false" android:hardwareAccelerated="true">
-    <activity android:name="org.libsdl.app.SDLActivity"
-        android:exported="true" android:launchMode="singleTask"
-        android:configChanges="layoutDirection|locale|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density">
+    <!-- Rebuild the SDL host when Android replaces the activity after a resource change. -->
+    <meta-data android:name="SDL_ENV.SDL_ANDROID_ALLOW_RECREATE_ACTIVITY" android:value="true" />
+    <activity android:name="dev.rift.host.RiftActivity"
+        android:exported="false" android:launchMode="singleTask"
+        android:configChanges="layoutDirection|locale|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density" />
+    <!-- Preserve the existing launch component for installed clients and Rift live. -->
+    <activity-alias android:name="org.libsdl.app.SDLActivity"
+        android:targetActivity="dev.rift.host.RiftActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
-    </activity>
+    </activity-alias>
   </application>
 </manifest>

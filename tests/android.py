@@ -38,6 +38,13 @@ def check(project, package):
                 )
             else:
                 assert "AndroidManifest.xml" in files
+            # The exported SDL launch alias must have its concrete activity
+            # packaged too. A debug APK can split application code across DEX files.
+            assert any(
+                b"Ldev/rift/host/RiftActivity;" in archive.read(entry)
+                for entry in files
+                if entry.endswith(".dex")
+            ), "Missing Rift activity"
             assert archive.read(prefix + "assets/Rift-LICENSE.txt") == (ROOT / "LICENSE").read_bytes()
             for path in (project / "assets").rglob("*"):
                 if path.is_file() and not path.name.startswith("."):
