@@ -42,6 +42,9 @@ struct Runtime final {
     Viewport port{};
     int w = 0, h = 0;
     uint64_t last_ms = 0;
+#ifndef RIFT_LIVE
+    host::Cadence cadence;
+#endif
     bool dirty = true, paused = false, reset_pending = false;
     bool interrupted = true;
     const char* snapshot = nullptr;
@@ -185,8 +188,13 @@ bool Runtime::iterate() {
     }
     dirty |= events.redraw || reset_pending;
     const auto now = SDL_GetTicks();
-    const auto elapsed = uint32_t(std::min<uint64_t>(now - last_ms, 100));
+    auto elapsed = uint32_t(std::min<uint64_t>(now - last_ms, 100));
     last_ms = now;
+#ifndef RIFT_LIVE
+    if (paused || events.cancel) {
+        cadence.reset();
+    }
+#endif
     if (paused) {
         return true;
     }
@@ -227,6 +235,11 @@ bool Runtime::iterate() {
     const bool moved = rift::sdl::sample(focused ? pad : nullptr, stick, now, direction);
     dirty |= moved || held != stick.held();
     if (animating()) {
+#ifndef RIFT_LIVE
+        if (!cadence.due(game.client.app, elapsed, dirty || events.count || moved)) {
+            return true;
+        }
+#endif
         game.advance(elapsed);
         dirty = true;
     }
@@ -311,7 +324,11 @@ bool Runtime::iterate() {
     }
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : stick.held() ? "60" : "20");
 #elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SDL_PLATFORM_IOS)
-    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, animating() ? "120" : stick.held() ? "60" : "waitevent");
+    const auto hz = host::idle_hz(game.client.app);
+    char idle[4]{};
+    if (hz) SDL_snprintf(idle, sizeof idle, "%u", unsigned(hz));
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE,
+                animating() ? "120" : stick.held() ? "60" : hz ? idle : "waitevent");
 #endif
     return true;
 }

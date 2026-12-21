@@ -1,0 +1,28 @@
+size 320x568
+tap walk.cross
+wait 1800
+tap view.pause
+wait 60000
+expect wet 1
+expect waking 1
+tap view.pause
+tap look.detail
+wait 200
+expect waking 0
+expect surface 1
+size 2532x1170
+tap look.detail
+wait 4200
+expect wet 0
+tap walk.cross
+wait 3400
+expect wet 1
+expect waking 1
+size 1170x2532
+tap view.hide
+wait 5300
+expect wet 0
+expect waking 0
+tap view.hide
+tap look.night
+expect selected look.shade

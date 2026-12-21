@@ -1,0 +1,30 @@
+# First compare ordinary artwork with both passes, then take the crossing.
+tap look.shade
+tap look.water
+wait 1500
+tap look.shade
+wait 1400
+tap look.water
+wait 1250
+tap walk.cross
+tap view.hide
+wait 2800
+expect wet 1
+expect waking 1
+tap view.hide
+tap look.night
+tap view.hide
+wait 3800
+expect wet 0
+expect waking 0
+tap view.hide
+tap walk.cross
+tap view.hide
+wait 3650
+expect wet 1
+expect waking 1
+tap view.hide
+tap look.day
+tap view.hide
+wait 3000
+expect wet 0

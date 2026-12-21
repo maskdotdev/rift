@@ -347,6 +347,11 @@ void Ui::sprite(Rect area, Image source, Pose pose, Color tint) {
                                     {px + cx0 - sy1, py + sx0 + cy1}}};
     quad(pts, source, tint, tint);
 }
+void Ui::image_quad(std::array<Point, 4> corners, Image source, Color top, Color bottom) {
+    if (ready() && check(source)) {
+        quad(corners, source, top, bottom);
+    }
+}
 void Ui::quad(std::array<Point, 4> p, Image source, Color top, Color bottom) {
     const bool ok = (int(valid(p[0])) & int(valid(p[1])) & int(valid(p[2])) & int(valid(p[3]))) != 0;
     if (!ok) [[unlikely]] {

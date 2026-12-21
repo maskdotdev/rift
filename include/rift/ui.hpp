@@ -193,7 +193,13 @@ class Ui final {
     RIFT_ALWAYS_INLINE void gradient(Rect area, Color top, Color bottom);
     void stroke(Rect area, float width, Color color);
     RIFT_ALWAYS_INLINE void line(Point a, Point b, float width, Color color);
+    // Compound painters can validate the original atlas region before culling
+    // or subdividing it. Fails the current transaction without emitting a quad.
+    [[nodiscard]] bool validate_image(Image source) { return ready() && check(source); }
     RIFT_ALWAYS_INLINE void image(Rect area, Image source, Color tint = {});
+    // Colors belong to the top and bottom texture edges, even when mirrored.
+    RIFT_ALWAYS_INLINE void image(Rect area, Image source, Color top, Color bottom);
+    void image_quad(std::array<Point, 4> corners, Image source, Color top, Color bottom);
     void sprite(Rect area, Image source, Pose pose, Color tint = {});
     RIFT_ALWAYS_INLINE void polygon(std::array<Point, 4> points, Color top, Color bottom);
     // inset_dst is in logical units, inset_uv is relative to the whole texture.
@@ -353,6 +359,10 @@ RIFT_ALWAYS_INLINE void Ui::gradient(Rect area, Color top, Color bottom) {
 }
 
 RIFT_ALWAYS_INLINE void Ui::image(Rect area, Image source, Color tint) {
+    image(area, source, tint, tint);
+}
+
+RIFT_ALWAYS_INLINE void Ui::image(Rect area, Image source, Color top, Color bottom) {
     if (!ok_recording_) [[unlikely]] {
         return not_ready();
     }
@@ -363,11 +373,11 @@ RIFT_ALWAYS_INLINE void Ui::image(Rect area, Image source, Color tint) {
         return reject(Error::geometry);
     }
     const float x = area.x, y = area.y, right = x + area.w, base = y + area.h;
-    if (!overlaps_clip(x, y, right, base) || !tint.a) [[unlikely]] {
+    if (!overlaps_clip(x, y, right, base) || !(top.a | bottom.a)) [[unlikely]] {
         ++back_->culled;
         return;
     }
-    emit_rect(x, y, right, base, source.uv, tint, tint, source.page);
+    emit_rect(x, y, right, base, source.uv, top, bottom, source.page);
 }
 
 RIFT_ALWAYS_INLINE void Ui::polygon(std::array<Point, 4> p, Color top, Color bottom) {

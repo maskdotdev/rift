@@ -1,0 +1,6 @@
+tap walk.cross
+wait 2650
+expect wet 1
+expect waking 1
+expect surface 1
+tap view.hide

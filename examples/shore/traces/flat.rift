@@ -1,0 +1,8 @@
+tap look.shade
+tap look.water
+tap walk.cross
+wait 2650
+expect wet 1
+expect waking 0
+expect surface 0
+tap view.hide

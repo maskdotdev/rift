@@ -171,6 +171,7 @@ require licensed private hosts through `--host`. Try a working host with
 | [examples/starter](examples/starter) | A standalone project template with a trace and prebuilt font |
 | [examples/ruins](examples/ruins) | Combat, inventory, touch layouts, original art and replay scenarios |
 | [examples/lab](examples/lab) | Interactive performance experiments with deterministic replays and live timing |
+| [examples/shore](examples/shore) | Walk through a river by day or night and compare [lighting, reflections and water](docs/shore.md) |
 | [tests](tests) | Invariants, separate SDK consumers, real reloads, simulation and benchmarks |
 
 The core takes explicit inputs and produces a read-only view. It does no

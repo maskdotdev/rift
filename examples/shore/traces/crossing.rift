@@ -1,0 +1,29 @@
+# Crossing, changing screen shape, then returning to the same moving water
+# must not disable animation, strand a reflection, or keep an old wake.
+size 390x844
+expect selected look.water
+expect selected look.day
+expect wet 0
+tap walk.cross
+wait 2600
+expect wet 1
+expect waking 1
+size 884x390
+expect selected look.water
+expect wet 1
+tap look.water
+expect waking 0
+tap look.water
+wait 350
+expect waking 1
+tap look.night
+expect selected look.night
+tap look.shade
+expect unlit 1
+tap look.day
+expect selected look.shade
+tap look.night
+expect unlit 1
+wait 5200
+expect wet 0
+expect waking 0

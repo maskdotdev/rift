@@ -29,6 +29,15 @@ Direct pointers can use an exposed edge. A press is revoked if another control
 covers its starting point, even if the overlay disappears before release.
 For a modal, omit background controls or cover them with an input blocker.
 
+The two-tint `image` overload and `image_quad` use the same atlas, clip
+and capacity checks as an ordinary image. Supply four positions
+in source order (top left, top right, bottom right, bottom left). The two
+tints follow the first and second pairs even when drawing upside down.
+The [lighting and water helpers](shore.md) produce ordinary display-list
+geometry. They register no controls and retain no mask pointers in a frame.
+Prepare coverage outside the frame path. Advance wake history once per
+accepted model step, since a paint can run twice.
+
 The white image passed to `Ui::begin` must sample opaque white. It belongs
 to the published frame along with the quads. GPU hosts batch these samples
 with adjacent sprites. SDL software rendering can overflow its texture

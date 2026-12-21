@@ -319,7 +319,10 @@ def windows_cross(dest):
     dev = archive(f"SDL3-devel-{SDL}-mingw.tar.gz", MINGW_SHA, WORK / "mingw")
     sdk = dev / "x86_64-w64-mingw32"
     config = manifest(PROJECT)
-    sources = [ROOT / "src" / (f + ".cpp") for f in ("geometry", "input", "scene", "text", "ui")]
+    sources = [
+        ROOT / "src" / (f + ".cpp")
+        for f in ("geometry", "input", "lighting", "scene", "text", "ui", "water")
+    ]
     sources += [ROOT / "hosts/sdl" / (f + ".cpp") for f in ("presenter", "input", "inbox")]
     sources += [ROOT / "hosts/sdl/main.cpp", *sorted(PROJECT.glob("*.cpp"))]
     work = OUT / "win64"

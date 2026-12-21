@@ -1,0 +1,4 @@
+Lantern Ford artwork is drawn offline by tools/shore. The traveller comes
+from Rift's Starfall example. Both use the original Red Pass drawing tools.
+The small Source Sans 3 atlas, metrics and license come from the starter
+project. SDL is distributed under the terms of SDL3-license.txt.
