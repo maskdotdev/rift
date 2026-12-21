@@ -8,7 +8,11 @@ option(RIFT_SHADERC "Compile Vulkan fragment shaders in the SDL desktop host wit
 if(ANDROID)
   target_link_libraries(rift_sdl PRIVATE GLESv3)
 elseif(IOS AND CMAKE_OSX_SYSROOT MATCHES "[iI][pP]hone[sS]imulator")
-  target_link_libraries(rift_sdl PRIVATE "-framework OpenGLES")
+  # Only the simulator shader implementation uses Objective-C++.
+  set_source_files_properties(hosts/sdl/shaders.cpp PROPERTIES
+    COMPILE_OPTIONS "-x;objective-c++;-fobjc-arc")
+  target_link_libraries(rift_sdl PRIVATE "-framework Metal" "-framework CoreVideo"
+    "-framework QuartzCore" "-framework Foundation")
 elseif(RIFT_SHADERC AND NOT EMSCRIPTEN AND NOT IOS)
   find_path(SHADERC_INCLUDE_DIR shaderc/shaderc.h REQUIRED)
   find_library(SHADERC_LIBRARY NAMES shaderc_shared shaderc REQUIRED)
@@ -27,4 +31,15 @@ if(RIFT_TESTS)
   rift_target(rift_shader_presenter)
   target_link_libraries(rift_shader_presenter PRIVATE rift_sdl)
   add_test(NAME shader_presenter COMMAND rift_shader_presenter)
+  if(APPLE AND NOT IOS)
+    # Exercise the simulator's Metal encoder with real pixel readbacks on macOS.
+    add_executable(rift_shader_simulator EXCLUDE_FROM_ALL tests/shaders/presenter.cpp
+      hosts/sdl/presenter.cpp hosts/sdl/shaders.cpp)
+    rift_target(rift_shader_simulator)
+    target_include_directories(rift_shader_simulator PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/hosts/sdl/include")
+    target_compile_definitions(rift_shader_simulator PRIVATE RIFT_SDL_SIMULATOR_METAL)
+    target_compile_options(rift_shader_simulator PRIVATE -x objective-c++ -fobjc-arc)
+    target_link_libraries(rift_shader_simulator PRIVATE rift SDL3::SDL3 "-framework Metal"
+      "-framework CoreVideo" "-framework QuartzCore" "-framework Foundation")
+  endif()
 endif()

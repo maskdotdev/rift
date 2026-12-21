@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <iterator>
 #include <memory>
 #include <string_view>
 
@@ -12,11 +13,23 @@ namespace {
 using namespace rift;
 using Clock = std::chrono::steady_clock;
 constexpr size_t samples = 600, warmup = 60;
+struct Profile {
+    std::string_view name;
+    int width, height;
+    float density;
+};
+constexpr Profile profiles[]{{"720p", 1280, 720, 1},
+                             {"1080p", 1920, 1080, 1},
+                             {"1440p", 2560, 1440, 1},
+                             {"portrait", 1206, 2622, 3},
+                             {"landscape", 2622, 1206, 3}};
+
 struct Timing {
     double frame, submit, total;
 };
 
-bool measure(SDL_Renderer* renderer, std::string_view mode, int width, int height) {
+bool measure(SDL_Renderer* renderer, std::string_view mode, const Profile& profile) {
+    const int width = profile.width, height = profile.height;
     auto app = std::make_unique<project::App>();
     auto presenter = std::make_unique<sdl::Presenter>();
     sdl::Textures textures;
@@ -26,7 +39,7 @@ bool measure(SDL_Renderer* renderer, std::string_view mode, int width, int heigh
     }
     std::array<Timing, samples> times{};
     std::array<Batch, batch_limit> batches{};
-    const auto port = project::viewport(width, height);
+    const auto port = project::viewport(width, height, {}, profile.density);
     if (app->render(port) != Error::ok) {
         return SDL_SetError("initial frame rejected");
     }
@@ -108,6 +121,7 @@ bool measure(SDL_Renderer* renderer, std::string_view mode, int width, int heigh
                 SDL_GetGPUDeviceDriver(SDL_GetGPURendererDevice(renderer)), width, height, mode.data(),
                 samples, warmup, sizeof(project::App), sizeof(sdl::Presenter), bytes, draws, quads,
                 over60, over120);
+    std::printf(",\"density\":%.2f,\"scale\":%.4f", double(profile.density), double(port.scale));
     metric("model_and_display_list", &Timing::frame);
     metric("submission_and_flush", &Timing::submit);
     metric("total_with_one_pixel_readback", &Timing::total);
@@ -119,26 +133,29 @@ bool measure(SDL_Renderer* renderer, std::string_view mode, int width, int heigh
 int main(int argc, char** argv) {
     const std::string_view mode = argc > 1 ? argv[1] : "full";
     const std::string_view size = argc > 2 ? argv[2] : "720p";
+    const auto* profile = std::find_if(std::begin(profiles), std::end(profiles),
+                                       [&](const Profile& p) { return p.name == size; });
     if (argc > 3 ||
         (mode != "full" && mode != "original" && mode != "unshaded" && mode != "still" &&
          mode != "unlit") ||
-        (size != "720p" && size != "1080p" && size != "1440p")) {
-        std::fprintf(stderr, "usage: %s [full|original|unshaded|still|unlit] [720p|1080p|1440p]\n",
-                     argv[0]);
+        profile == std::end(profiles)) {
+        std::fprintf(
+            stderr,
+            "usage: %s [full|original|unshaded|still|unlit] [720p|1080p|1440p|portrait|landscape]\n",
+            argv[0]);
         return 2;
     }
-    const int height = size == "1440p" ? 1440 : size == "1080p" ? 1080 : 720;
-    const int width = height * 16 / 9;
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "%s\n", SDL_GetError());
         return 1;
     }
     auto* renderer = SDL_CreateGPURenderer(nullptr, nullptr);
-    auto* target = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                                SDL_TEXTUREACCESS_TARGET, width, height)
-                            : nullptr;
+    auto* target = renderer
+                       ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
+                                           profile->width, profile->height)
+                       : nullptr;
     const bool ok =
-        target && SDL_SetRenderTarget(renderer, target) && measure(renderer, mode, width, height);
+        target && SDL_SetRenderTarget(renderer, target) && measure(renderer, mode, *profile);
     if (!ok) {
         std::fprintf(stderr, "Moonwake GPU: %s\n", SDL_GetError());
     }

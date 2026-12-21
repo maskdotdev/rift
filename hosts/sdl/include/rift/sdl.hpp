@@ -3,11 +3,26 @@
 #include <rift/client.hpp>
 #include <rift/input.hpp>
 
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || (defined(SDL_PLATFORM_IOS) && TARGET_OS_SIMULATOR)
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
 #define RIFT_SDL_GLES
+#elif defined(SDL_PLATFORM_IOS) && TARGET_OS_SIMULATOR
+#define RIFT_SDL_SIMULATOR_METAL
+#endif
+#if defined(RIFT_SDL_GLES) || defined(RIFT_SDL_SIMULATOR_METAL)
+#define RIFT_SDL_DIRECT
 #endif
 
 namespace rift::sdl {
+
+// Use this for a page that can be sampled by a custom fragment shader.
+// The simulator shares its image storage between SDL and Metal.
+#ifdef RIFT_SDL_SIMULATOR_METAL
+SDL_Texture* shader_texture(SDL_Renderer* renderer, SDL_Surface* image);
+#else
+inline SDL_Texture* shader_texture(SDL_Renderer* renderer, SDL_Surface* image) {
+    return SDL_CreateTextureFromSurface(renderer, image);
+}
+#endif
 
 struct Stats {
     uint32_t draws = 0, quads = 0, clips = 0;
@@ -32,10 +47,13 @@ class Shaders final {
     Data* data_ = nullptr;
     bool validate(SDL_Renderer* renderer, std::span<const Material> materials) const;
     bool texture_ready(SDL_Texture* texture) const;
-#ifdef RIFT_SDL_GLES
-    bool submit(SDL_Texture* texture, const Material& material, const SDL_Rect& clip, float scale,
+#ifdef RIFT_SDL_DIRECT
+    bool submit(std::span<const Batch> batches, std::span<const Material> materials,
+                std::span<SDL_Texture* const> textures, float scale,
                 std::span<const SDL_Vertex> vertices) const;
+#ifdef RIFT_SDL_GLES
     bool finish() const;
+#endif
 #else
     bool bind(SDL_Texture* texture, const Material* material, float scale) const;
 #endif

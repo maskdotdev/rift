@@ -1,3 +1,4 @@
+#include "scissor.hpp"
 #include <rift/sdl.hpp>
 
 #include <algorithm>
@@ -26,11 +27,6 @@ inline float snap_coord(float x) {
         return float(int32_t(d + std::copysign(0.5, d)));
     }
     return x;
-}
-SDL_Rect scissor(Rect r, float scale) {
-    const int left = int(std::floor(r.x * scale)), top = int(std::floor(r.y * scale));
-    return {left, top, int(std::ceil(r.right() * scale)) - left,
-            int(std::ceil(r.bottom() * scale)) - top};
 }
 // SDL 3.4's software triangle sampler stores a source texel coordinate times
 // the destination determinant in a signed int. Each axis has one fractional
@@ -123,7 +119,7 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
     const bool software = driver && std::strcmp(driver, "software") == 0;
     const bool unit_scale = scale == 1.f;
     Rect clip{};
-#ifndef RIFT_SDL_GLES
+#ifndef RIFT_SDL_DIRECT
     struct Restore {
         SDL_Renderer* renderer;
         bool bound = false;
@@ -134,8 +130,30 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
         }
     } restore{renderer};
 #endif
-    for (const Batch& batch : view.batches) {
-        if (clip != batch.clip) {
+    auto remaining = view.batches;
+    while (!remaining.empty()) {
+        const Batch& batch = remaining.front();
+        size_t draws = 1, total = batch.count;
+        bool set_clip = clip != batch.clip;
+#ifdef RIFT_SDL_DIRECT
+        // One vertex upload can feed multiple draws, even across clip and
+        // texture changes. Never combine an oversized batch with another one.
+        if (batch.material && !software) {
+            ++stats_.clips;
+            while (draws < remaining.size()) {
+                const Batch& next_batch = remaining[draws];
+                if (!next_batch.material || total + next_batch.count > chunk) {
+                    break;
+                }
+                stats_.clips += uint32_t(next_batch.clip != remaining[draws - 1].clip);
+                total += next_batch.count;
+                ++draws;
+            }
+            set_clip = false;
+            clip = {}; // Reapply SDL's clip when returning from direct draws.
+        }
+#endif
+        if (set_clip) {
             clip = batch.clip;
             const auto rect = scissor(clip, scale);
             if (!SDL_SetRenderClipRect(renderer, &rect)) {
@@ -144,8 +162,8 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
             ++stats_.clips;
         }
         SDL_Texture* page = batch.page ? textures[batch.page - 1] : nullptr;
+#ifndef RIFT_SDL_DIRECT
         const Material* material = batch.material ? &view.materials[batch.material - 1] : nullptr;
-#ifndef RIFT_SDL_GLES
         if (!software && (material || restore.bound)) {
             if (!shaders->bind(page, material, scale)) {
                 SDL_SetRenderClipRect(renderer, nullptr);
@@ -154,7 +172,7 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
             restore.bound = material != nullptr;
         }
 #endif
-        auto quads = view.quads.subspan(batch.first, batch.count);
+        auto quads = view.quads.subspan(batch.first, total);
         while (!quads.empty()) {
             SDL_Texture* texture = page;
             size_t count = std::min(chunk, quads.size());
@@ -187,9 +205,9 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
                 }
             }
             bool submitted;
-#ifdef RIFT_SDL_GLES
-            if (material) {
-                submitted = shaders->submit(texture, *material, scissor(clip, scale), scale,
+#ifdef RIFT_SDL_DIRECT
+            if (batch.material && !software) {
+                submitted = shaders->submit(remaining.first(draws), view.materials, textures, scale,
                                             {vertices_.data(), count * 4});
             } else
 #endif
@@ -202,9 +220,10 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
                 return false;
             }
             stats_.quads += uint32_t(count);
-            ++stats_.draws;
+            stats_.draws += uint32_t(draws);
             quads = quads.subspan(count);
         }
+        remaining = remaining.subspan(draws);
     }
     if (!SDL_SetRenderClipRect(renderer, nullptr)) {
         return false;

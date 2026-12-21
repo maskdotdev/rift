@@ -1,13 +1,9 @@
 #pragma once
+#include "scissor.hpp"
+#include <GLES3/gl3.h>
+#include <algorithm>
 #include <rift/sdl.hpp>
 #include <string>
-#ifdef SDL_PLATFORM_IOS
-// SDL_GPU requires an Apple-family GPU, which the simulator does not expose.
-#define GLES_SILENCE_DEPRECATION
-#include <OpenGLES/ES3/gl.h>
-#else
-#include <GLES3/gl3.h>
-#endif
 
 namespace rift::sdl {
 namespace {
@@ -77,6 +73,7 @@ struct Shaders::Data {
     std::array<Program, shader_limit> programs{};
     GLuint vao = 0, vbo = 0, ebo = 0;
     GLuint samplers[2]{};
+    size_t next_quad = 0;
     ~Data() {
         // A device reset may have created a new context with reused object
         // names. The old context owns (and frees) its own GL resources.
@@ -181,43 +178,79 @@ bool Shaders::texture_ready(SDL_Texture* texture) const {
     return true;
 }
 
-bool Shaders::submit(SDL_Texture* texture, const Material& material, const SDL_Rect& clip, float scale,
+bool Shaders::submit(std::span<const Batch> batches, std::span<const Material> materials,
+                     std::span<SDL_Texture* const> textures, float scale,
                      std::span<const SDL_Vertex> vertices) const {
     // Flush earlier geometry and invalidate SDL's GL state cache before touching
     // the shared context. Our VAO and samplers leave SDL's own objects untouched.
     int w = 0, h = 0;
-    SDL_ScaleMode mode{};
     if (!SDL_GetRenderOutputSize(data_->renderer, &w, &h) || w <= 0 || h <= 0 ||
-        !SDL_GetTextureScaleMode(texture, &mode) || !SDL_FlushRenderer(data_->renderer)) {
+        !SDL_FlushRenderer(data_->renderer)) {
         return false;
     }
-    const auto& p = data_->programs[material.shader - 1];
     glViewport(0, 0, w, h);
     glEnable(GL_SCISSOR_TEST);
-    glScissor(clip.x, h - clip.y - clip.h, clip.w, clip.h);
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram(p.name);
-    glUniform3f(p.screen, 2.f / float(w), -2.f / float(h), 1 / scale);
-    if (p.texel >= 0) {
-        glUniform2f(p.texel, 1 / float(texture->w), 1 / float(texture->h));
-    }
-    if (p.params >= 0) {
-        glUniform4fv(p.params, parameter_count, material.params.front().data());
-    }
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, page_name(texture));
-    glBindSampler(0, data_->samplers[mode == SDL_SCALEMODE_LINEAR ? 1 : 0]);
     glBindVertexArray(data_->vao);
     glBindBuffer(GL_ARRAY_BUFFER, data_->vbo);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(vertices.size_bytes()), vertices.data());
-    glDrawElements(GL_TRIANGLES, GLsizei(vertices.size() / 4 * 6), GL_UNSIGNED_SHORT, nullptr);
+    // Append to the stream. On wrap, orphan the backing store instead of
+    // rewriting the vertices that an earlier draw might still be reading.
+    const size_t quads = vertices.size() / 4;
+    if (data_->next_quad + quads > Presenter::chunk) {
+        glBufferData(GL_ARRAY_BUFFER, Presenter::chunk * 4 * sizeof(SDL_Vertex), nullptr,
+                     GL_STREAM_DRAW);
+        data_->next_quad = 0;
+    }
+    size_t first = data_->next_quad;
+    glBufferSubData(GL_ARRAY_BUFFER, GLintptr(first * 4 * sizeof(SDL_Vertex)),
+                    GLsizeiptr(vertices.size_bytes()), vertices.data());
+    data_->next_quad += quads;
+
+    Rect clip{};
+    uint16_t shader = 0, slot = 0;
+    bool ok = true;
+    for (const auto& batch : batches) {
+        const auto& material = materials[batch.material - 1];
+        const auto& p = data_->programs[material.shader - 1];
+        auto* texture = textures[batch.page - 1];
+        SDL_ScaleMode mode{};
+        if (!SDL_GetTextureScaleMode(texture, &mode)) {
+            ok = false;
+            break;
+        }
+        if (clip != batch.clip) {
+            clip = batch.clip;
+            const auto rect = scissor(clip, scale);
+            glScissor(rect.x, h - rect.y - rect.h, rect.w, rect.h);
+        }
+        if (shader != material.shader) {
+            shader = material.shader;
+            glUseProgram(p.name);
+            glUniform3f(p.screen, 2.f / float(w), -2.f / float(h), 1 / scale);
+        }
+        if (slot != batch.material && p.params >= 0) {
+            glUniform4fv(p.params, parameter_count, material.params.front().data());
+        }
+        slot = batch.material;
+        if (p.texel >= 0) {
+            glUniform2f(p.texel, 1 / float(texture->w), 1 / float(texture->h));
+        }
+        glBindTexture(GL_TEXTURE_2D, page_name(texture));
+        glBindSampler(0, data_->samplers[mode == SDL_SCALEMODE_LINEAR ? 1 : 0]);
+        // A batch larger than the stream is always submitted alone, one chunk at a time.
+        const size_t count = std::min<size_t>(batch.count, quads);
+        glDrawElements(GL_TRIANGLES, GLsizei(count * 6), GL_UNSIGNED_SHORT,
+                       reinterpret_cast<const void*>(first * 6 * sizeof(uint16_t)));
+        first += count;
+    }
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindSampler(0, 0);
     glUseProgram(0);
-    return true;
+    return ok;
 }
 bool Shaders::finish() const {
     return glGetError() == GL_NO_ERROR || SDL_SetError("Rift: GLES material draw failed");

@@ -88,10 +88,11 @@ class Textures final {
                 image = rgba;
             }
             auto& page = textures_[i];
-            page = SDL_CreateTextureFromSurface(renderer, image);
+            page = shaders_.accelerated() ? shader_texture(renderer, image)
+                                          : SDL_CreateTextureFromSurface(renderer, image);
             SDL_DestroySurface(image);
-            const auto filter = spec.filter == TextureFilter::nearest ? SDL_SCALEMODE_NEAREST
-                                                                      : SDL_SCALEMODE_LINEAR;
+            const auto filter =
+                spec.filter == TextureFilter::nearest ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR;
             if (!page || !SDL_SetTextureBlendMode(page, SDL_BLENDMODE_BLEND) ||
                 !SDL_SetTextureScaleMode(page, filter)) {
                 return false;

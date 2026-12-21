@@ -92,15 +92,20 @@ current render target are outside this contract.
 - A custom SDL host can call `sdl::Shaders::load(renderer, programs)` and pass
   `&shaders` as the last argument of `Presenter::draw`. Use RGBA,
   straight-alpha textures owned by the same renderer. The supplied
-  `sdl::Textures` loader handles RGB and indexed PNG conversion. Release
-  programs and textures on the renderer thread before destroying the renderer.
+  `sdl::Textures` loader handles RGB and indexed PNG conversion. For custom
+  pages, pass an `SDL_PIXELFORMAT_RGBA32` surface to
+  `sdl::shader_texture(renderer, surface)`. On iOS Simulator this lets SDL and
+  the shader sample the same storage. An ordinary SDL texture lacks the
+  Metal view needed by simulator shaders. Release programs and textures on
+  the renderer thread before destroying the renderer.
 
 ## Backends and verification
 
 | Target | How to run |
 | --- | --- |
 | macOS and supported iOS devices | SDL GPU with Metal. No extra compiler dependency. |
-| Android and iOS Simulator | OpenGL ES 3 window using the SDL GLES renderer. |
+| iOS Simulator | SDL Metal renderer with a shared command encoder. Uses the same fragment source as the device build. |
+| Android | OpenGL ES 3 window using the SDL GLES renderer. |
 | Browser | WebGL 2. Use `./rift build --project examples/moonwake --html out/Moonwake.html` with Emscripten and a new output path. |
 | Desktop Vulkan | Install shaderc headers and the shared library. Set `RIFT_SHADERC=ON` and `SDL_GPU_DRIVER=vulkan` for the local CLI, or pass `-DRIFT_SHADERC=ON` to CMake. Make the shaderc library available at runtime. |
 | Software and headless tools | Inspection and replay validate the display list. Software capture draws the same geometry and colors without evaluating the fragment code. |
@@ -109,6 +114,24 @@ The default desktop build has no shaderc dependency. The optional Vulkan path
 compiles GLSL to SPIR-V. The Windows cross-export command does not bundle a
 Vulkan compiler. Use a shaderc-enabled native build for that path. Direct3D
 shader compilation is unsupported.
+
+The native GPU renderer keeps eight sets of uniform values per program.
+It reuses a set only when the parameters, scale and texel size match
+exactly. When all slots are occupied, SDL submits any pending draws that
+still need a slot before Rift overwrites it. The limit controls reuse and
+does not reduce the 32 materials available in a frame.
+
+WebGL and Android upload consecutive shaded batches together, up to 2,048
+quads at a time. Texture, material and clip changes still draw in order.
+Unshaded geometry returns to SDL. The stream gets fresh storage on wrap
+so the host avoids rewriting vertices still in use.
+
+On iOS Simulator, SDL's GPU renderer can reject the simulated Metal device
+and OpenGL ES can fall back to software. The simulator build uses the
+Metal renderer's public encoder and an IOSurface shared by both views of
+each page. This path is confined to the host. Android resource changes
+that replace the entire activity restart the application. A normal
+rotation or foreground transition keeps the running scene.
 
 Use `--gpu` with `capture` or `record` for an actual offscreen SDL GPU
 readback. Unsupported GPU configurations fail explicitly. Check the target

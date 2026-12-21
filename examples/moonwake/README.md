@@ -15,6 +15,26 @@ python3 examples/moonwake/import_art.py /path/to/fractara
 The desktop game uses Metal on macOS.
 On a Vulkan desktop, use the [shaderc build option](../../docs/shaders.md#backends-and-verification).
 
+## Mobile
+
+After importing the art, build the desired target with its local toolchain.
+These commands create local packages under `examples/moonwake/out/packages/`.
+
+```sh
+./rift export android --project examples/moonwake
+./rift verify android --project examples/moonwake
+./rift export ios-sim --project examples/moonwake
+./rift verify ios-sim --project examples/moonwake
+```
+
+Drag `android/Rift-debug.apk` onto a running Android emulator with OpenGL ES 3.
+On a Mac, drag `ios-sim/Rift.app` onto a running iPhone simulator. Tap the
+lake, change companions and rotate the screen. Pause the scene and toggle
+the split rectangle twice to compare the original artwork. The iOS device
+export uses SDL GPU with Metal and needs device signing to run on a phone.
+See the [measurements](../../docs/evidence/moonwake/README.md) for test
+conditions and limits.
+
 ## Open offline
 
 The HTML build requires Emscripten and a new output path. Open the resulting
@@ -99,6 +119,13 @@ python3 tests/shaders/browser.py out/Moonwake.html out/moonwake-web --channel ch
 The presenter and live tests intentionally compile one invalid shader to
 check that the prior working program survives.
 
+On macOS, exercise the simulator Metal path with the same readback checks.
+
+```sh
+cmake --build examples/moonwake/out/native --target rift_shader_simulator
+MTL_DEBUG_LAYER=1 examples/moonwake/out/native/rift_shader_simulator --gpu
+```
+
 Append `--timings` to the browser check to write `timings.json`. This
 samples 300 intervals between refreshed display lists after 60 warmup
 frames with effects on and off. It includes browser scheduling and
@@ -111,13 +138,18 @@ following on a desktop with an SDL GPU driver.
 cmake --build examples/moonwake/out/native --target rift_moonwake_bench
 bench=examples/moonwake/out/native/app/rift_moonwake_bench
 "$bench" full 1080p
+"$bench" full portrait
+"$bench" full landscape
 "$bench" unshaded 1080p
 "$bench" original 1080p
 ```
 
 The benchmark advances a deterministic clock, changes companions and
 effects, and casts across the lake. It discards 60 warmup frames and reports
-600 samples at `720p` (default), `1080p` or `1440p`. The default mode is
+600 samples at `720p` (default), `1080p` or `1440p`. The `portrait` and
+`landscape` profiles use 1206 × 2622 and 2622 × 1206 pixels, respectively,
+with a display density of 3 and zero safe insets. They exercise the mobile
+layouts on the desktop GPU. The default mode is
 `full`. Use `unshaded` to preserve every quad and batch and disable only
 the fragment programs. Use `original` to also remove reflections, glows
 and particles, as the C key does. The `still` and `unlit` modes disable

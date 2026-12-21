@@ -7,6 +7,8 @@
 
 #ifdef RIFT_SDL_GLES
 #include "shader_gles.hpp"
+#elif defined(RIFT_SDL_SIMULATOR_METAL)
+#include "shader_simulator.hpp"
 #else
 #include "shader_gpu.hpp"
 #endif

@@ -424,6 +424,14 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
         if (!rt->window || !(rt->renderer = SDL_CreateRenderer(rt->window, "opengles2"))) {
             return error();
         }
+#elif defined(RIFT_SDL_SIMULATOR_METAL)
+        // Attach the Metal view before UIKit starts the appearance transition.
+        rt->window =
+            SDL_CreateWindow(RIFT_TITLE, 1280, 720, flags | SDL_WINDOW_METAL | SDL_WINDOW_HIDDEN);
+        if (!rt->window || !(rt->renderer = SDL_CreateRenderer(rt->window, "metal")) ||
+            (!(flags & SDL_WINDOW_HIDDEN) && !SDL_ShowWindow(rt->window))) {
+            return error();
+        }
 #else
         rt->window = SDL_CreateWindow(RIFT_TITLE, 1280, 720, flags);
         if (!rt->window || !(rt->renderer = SDL_CreateGPURenderer(nullptr, rt->window))) {

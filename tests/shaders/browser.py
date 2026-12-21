@@ -89,10 +89,19 @@ def exercise(browser, path, output, touch):
           try { callback(time); } finally { insideFrame = false; }
         });
         const gl = WebGL2RenderingContext.prototype;
-        const draw = gl.drawElements;
-        window.scheduledDraws = 0;
+        const draw = gl.drawElements, upload = gl.bufferSubData;
+        window.draws = window.uploads = window.wraps = 0;
+        let previous = 0;
+        gl.bufferSubData = function(...args) {
+          if (insideFrame && args[0] === this.ARRAY_BUFFER) ++window.uploads;
+          return upload.apply(this, args);
+        };
         gl.drawElements = function(...args) {
-          if (insideFrame) ++window.scheduledDraws;
+          if (insideFrame) {
+            ++window.draws;
+            if (args[3] < previous) ++window.wraps;
+            previous = args[3];
+          }
           return draw.apply(this, args);
         };
       })();
@@ -122,10 +131,13 @@ def exercise(browser, path, output, touch):
 
     until("s.time > 0 && s.ui.materials === 6")
     revision = page.evaluate(
-        "() => { scheduledDraws = 0; return rift.inspect().ui.revision; }"
+        "() => { draws = uploads = wraps = 0; return rift.inspect().ui.revision; }"
     )
-    until(f"s.ui.revision >= {revision + 3}")
-    assert page.evaluate("window.scheduledDraws") > 0
+    # Exercise stream reuse and verify the shaded draws share uploads. The
+    # count also includes SDL's ordinary geometry uploads for the controls.
+    until(f"s.ui.revision >= {revision + 3} && window.wraps > 0")
+    draws, uploads = page.evaluate("[window.draws, window.uploads]")
+    assert 0 < uploads < draws, (uploads, draws)
     tap("pause")
     until("s.paused")
     paused = state()

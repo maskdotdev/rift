@@ -25,7 +25,7 @@ void exercise(SDL_Renderer* renderer, bool gpu) {
     const auto ui = std::make_unique<Ui>();
     SDL_Surface* white = SDL_CreateSurface(8, 8, SDL_PIXELFORMAT_RGBA32);
     CHECK(white && SDL_FillSurfaceRect(white, nullptr, 0xffffffff));
-    SDL_Texture* page = SDL_CreateTextureFromSurface(renderer, white);
+    SDL_Texture* page = sdl::shader_texture(renderer, white);
     SDL_DestroySurface(white);
     CHECK(page);
     const std::array pages{page};
@@ -94,7 +94,7 @@ void exercise(SDL_Renderer* renderer, bool gpu) {
     CHECK(painter->stats().draws == 5);
     SDL_Surface* pixels = SDL_RenderReadPixels(renderer, nullptr);
     CHECK(pixels && pixels->w == 64 && pixels->h == 48);
-    const auto at = [pixels](int x, int y) {
+    const auto at = [&pixels](int x, int y) {
         Color color{};
         CHECK(SDL_ReadSurfacePixel(pixels, x, y, &color.r, &color.g, &color.b, &color.a));
         return color;
@@ -112,6 +112,66 @@ void exercise(SDL_Renderer* renderer, bool gpu) {
         CHECK(at(4, 6) == Color{} && at(20, 6) == Color{});
     }
     SDL_DestroySurface(pixels);
+
+    // One material spans pages with different texel sizes, then revisits the
+    // first page. Red depends on the presenter scale and blue on page width.
+    if (gpu) {
+        auto* wide = SDL_CreateSurface(16, 8, SDL_PIXELFORMAT_RGBA32);
+        CHECK(wide && SDL_FillSurfaceRect(wide, nullptr, 0xffffffff));
+        const std::array mixed{page, sdl::shader_texture(renderer, wide)};
+        SDL_DestroySurface(wide);
+        CHECK(mixed[1]);
+        CHECK(ui->begin(screen, 2, {1}) == Error::ok);
+        ui->materials(sources.size(), materials);
+        ui->use_material(3);
+        ui->image({0, 0, 8, 8}, {1});
+        ui->image({8, 0, 8, 8}, {2});
+        ui->image({16, 0, 8, 8}, {1});
+        CHECK(ui->finish() == Error::ok);
+        for (int scale : {1, 2}) {
+            CHECK(painter->draw(renderer, ui->view(), mixed, float(scale), &shaders));
+            pixels = SDL_RenderReadPixels(renderer, nullptr);
+            CHECK(pixels && at(2, 2) == rgb(0x0000ff));
+            const auto mid = at(12 * scale, 2);
+            CHECK(mid.r == 255 && mid.g == 0 && (mid.b == 127 || mid.b == 128));
+            CHECK(at(18 * scale, 2) == rgb(0xff00ff));
+            CHECK(at(13, 2).r == (scale == 1 ? 255 : 0));
+            SDL_DestroySurface(pixels);
+        }
+        SDL_DestroyTexture(mixed[1]);
+    }
+
+    // Cross the uniform ring boundary with one program and all 32 material
+    // slots. The first stripe also spans two vertex chunks. A reused state or
+    // a misplaced index offset changes an earlier stripe before readback.
+    if (gpu) {
+        std::array<Material, 32> stripes{};
+        for (size_t i = 0; i < stripes.size(); ++i) {
+            stripes[i].shader = 1;
+            stripes[i].params[0] = {float(i >= 16), float(i % 2), 0, 1};
+        }
+        CHECK(ui->begin(screen, 1, {1}) == Error::ok);
+        ui->materials(sources.size(), stripes);
+        // Put the visible first stripe in the tail chunk. The last stripe
+        // covers the padding, so dropping the tail leaves the old frame visible.
+        ui->use_material(1);
+        for (size_t i = 0; i < sdl::Presenter::chunk; ++i) {
+            ui->image({31, 0, 1, screen.h}, {1});
+        }
+        for (size_t i = 0; i < stripes.size(); ++i) {
+            ui->use_material(uint16_t(i + 1));
+            ui->image({float(i), 0, 1, screen.h}, {1});
+        }
+        CHECK(ui->finish() == Error::ok);
+        CHECK(painter->draw(renderer, ui->view(), pages, 2, &shaders));
+        CHECK(painter->stats().draws == stripes.size() + 1);
+        pixels = SDL_RenderReadPixels(renderer, nullptr);
+        CHECK(pixels && pixels->w == 64 && pixels->h == 48);
+        for (int i = 0; i < 32; ++i) {
+            CHECK(at(2 * i + 1, 24) == rgb((i >= 16 ? 0xff0000u : 0u) | (i % 2 ? 0x00ff00u : 0u)));
+        }
+        SDL_DestroySurface(pixels);
+    }
     shaders.release();
     SDL_DestroyTexture(page);
 }
@@ -127,6 +187,16 @@ int main(int argc, char**) {
         SDL_DestroySurface(output);
     } else {
         CHECK(SDL_Init(SDL_INIT_VIDEO));
+#ifdef RIFT_SDL_SIMULATOR_METAL
+        auto* window =
+            SDL_CreateWindow("Rift shader test", 64, 48, SDL_WINDOW_HIDDEN | SDL_WINDOW_METAL);
+        CHECK(window);
+        auto* renderer = SDL_CreateRenderer(window, "metal");
+        CHECK(renderer);
+        exercise(renderer, true);
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+#else
         auto* renderer = SDL_CreateGPURenderer(nullptr, nullptr);
         CHECK(renderer);
         std::printf("Offscreen driver %s\n",
@@ -138,6 +208,7 @@ int main(int argc, char**) {
         CHECK(SDL_SetRenderTarget(renderer, nullptr));
         SDL_DestroyTexture(output);
         SDL_DestroyRenderer(renderer);
+#endif
         SDL_Quit();
     }
 }

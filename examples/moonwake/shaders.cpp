@@ -10,7 +10,8 @@ float noiseKey(vec2 cell) {
     p += dot(p, p.yzx + 33.33);
     return fract((p.x + p.y) * p.z);
 }
-float noise2(vec2 point) {
+// Some GLSL drivers already declare noise2 with a vector return type.
+float moonwakeNoise(vec2 point) {
     vec2 cell = floor(point);
     vec2 f = fract(point);
     f = f*f*(3.0-2.0*f);
@@ -39,8 +40,8 @@ vec3 radiance(vec2 p, vec4 lamp, vec4 orb, vec4 actors, vec4 aura) {
 // Its first two channels are displacement, then wave height and crest energy.
 vec4 waves(vec2 p, float t, vec4 orb, vec4 wake) {
     vec2 q = floor(p * vec2(0.58,0.8));
-    float a = noise2(q*vec2(0.042,0.31)+vec2(t*0.63,-t*0.81));
-    float b = noise2(q*vec2(0.081,0.95)+vec2(-t*0.88,t*0.93));
+    float a = moonwakeNoise(q*vec2(0.042,0.31)+vec2(t*0.63,-t*0.81));
+    float b = moonwakeNoise(q*vec2(0.081,0.95)+vec2(-t*0.88,t*0.93));
     float c = sin(0.031*q.x+1.1*q.y+3.8*t+a*8.0);
     vec2 offset = vec2((a-0.5)*25.0+(b-0.5)*14.0+c*2.5, (b-0.5)*9.0+c*1.7);
     vec2 v = (p-wake.xy)*vec2(1.0,2.75);
@@ -55,6 +56,7 @@ vec4 waves(vec2 p, float t, vec4 orb, vec4 wake) {
 constexpr std::string_view illuminate = R"(
     vec2 p = pos / param[1].x;
     vec4 ink = readPage(uv)*tint;
+    if (ink.a == 0.0) return vec4(0.0);
     vec3 lights = radiance(p,param[2],param[3],param[4],param[5]);
     vec3 color = ink.rgb;
     if (param[7].x > 0.5) {
@@ -75,8 +77,8 @@ constexpr std::string_view lake = R"(
     vec4 lamp = param[2];
     vec4 orb = param[3];
     vec2 p = pos/world.x;
-    vec4 ink = readPage(uv);
     if (clockInfo.z < 0.5) {
+        vec4 ink = readPage(uv);
         vec3 light = radiance(p,lamp,orb,param[4],param[5]);
         return vec4((ink.rgb + light*0.36*0.42)*tint.rgb,ink.a*tint.a);
     }
@@ -84,7 +86,8 @@ constexpr std::string_view lake = R"(
     vec4 wave = waves(p,clockInfo.x,orb,param[6]);
     float pull = smoothstep(0.0,0.28,depth);
     vec2 d = wave.xy * pull * vec2(0.00115,0.0014);
-    vec3 water = readPage(vec2(uv.x+d.x, max(0.551,uv.y+d.y))).rgb;
+    vec4 ink = readPage(vec2(uv.x+d.x, max(0.551,uv.y+d.y)));
+    vec3 water = ink.rgb;
     vec2 mirror = vec2(uv.x+d.x*1.3,0.549-depth*0.52+d.y*2.4);
     vec3 sky = readPage(mirror).rgb;
     water = mix(water,sky*vec3(0.55,0.66,0.85),0.25*pull);
@@ -137,11 +140,12 @@ constexpr std::string_view spirit = R"(
             vec2 e = texel * 2.4;
             float sides = readPage(q+vec2(e.x,0.0)).a+readPage(q-vec2(e.x,0.0)).a
                         + readPage(q+vec2(0.0,e.y)).a+readPage(q-vec2(0.0,e.y)).a;
+            if (ink.a == 0.0 && sides == 0.0) return vec4(0.0);
             float rim = max(0.0,ink.a-sides*0.25);
             float edge = min(1.0,sides*0.52)*(1.0-ink.a);
             float lum = dot(ink.rgb,vec3(0.25,0.65,0.10));
             vec2 cell = floor(q*134.0)/134.0;
-            float mist = noise2(cell*8.0+vec2(t*0.28,t*1.4));
+            float mist = moonwakeNoise(cell*8.0+vec2(t*0.28,t*1.4));
             vec3 magic = param[5].rgb;
             if (mode < 1.5) {
                 float band = abs(fract(cell.x*0.73+cell.y*0.36-t*0.39+mist*0.10)-0.5);
@@ -154,7 +158,7 @@ constexpr std::string_view spirit = R"(
                 color += vec3(1.0,0.64,0.12)*(rim*2.2+fire*fire*0.71);
             } else {
                 float cutoff = 0.42+0.20*sin(t*1.6);
-                float veil = noise2(floor(q*98.0)*0.122+vec2(t*0.37,-t*0.16))*0.56+q.y*0.70;
+                float veil = moonwakeNoise(floor(q*98.0)*0.122+vec2(t*0.37,-t*0.16))*0.56+q.y*0.70;
                 float border = 1.0-smoothstep(0.0,0.085,abs(veil-cutoff));
                 color = color*vec3(0.71,0.45,1.0)+magic*(rim+0.23+border*2.1);
                 float solid = smoothstep(cutoff-0.008,cutoff+0.012,veil);
