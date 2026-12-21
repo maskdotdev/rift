@@ -1,12 +1,176 @@
 # Moonwake performance
 
+In paired 1080p trials on an Apple M5 Pro, the median time for a fully
+shaded frame fell from **2.269 ms to 0.928 ms**. That is a 59%
+reduction including a synchronized readback. The same geometry with
+shading bypassed took 0.469 ms. A separate Metal measurement put the
+optimized GPU command buffer at **0.376 ms** at the median.
+
+[Phone frame pacing](#phone-frame-pacing) covers Android, iOS Simulator
+and simulator Safari, including a slow Android startup. All phone tests
+used virtual devices on this Mac.
+
+## Renderer comparison
+
+The baseline is `f36bb49` with the same benchmark and the GLSL helper
+rename required for GLES. The optimized build is `2cea37f`. Each entry
+shows the median of 12 trial percentiles. The last column is the largest
+process RSS across the 12 trials. See [all 180 trials](comparison.csv).
+
+| Layout | Build | P50 ms | P95 ms | P99 ms | Submission P50 µs | Peak RSS MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 720p | Before | 1.068 | 2.205 | 3.515 | 264.3 | 118.9 |
+| 720p | Optimized | 0.619 | 1.162 | 1.751 | 81.4 | 118.2 |
+| 720p | Unshaded | 0.378 | 0.629 | 1.064 | 59.7 | 119.4 |
+| 1080p | Before | 2.269 | 4.570 | 5.362 | 386.0 | 120.8 |
+| 1080p | Optimized | 0.928 | 1.462 | 2.038 | 72.6 | 118.6 |
+| 1080p | Unshaded | 0.469 | 0.852 | 1.206 | 69.0 | 118.0 |
+| 1440p | Before | 2.902 | 4.947 | 5.539 | 410.9 | 118.8 |
+| 1440p | Optimized | 1.665 | 2.423 | 2.972 | 118.6 | 118.1 |
+| 1440p | Unshaded | 0.586 | 1.137 | 1.526 | 66.8 | 118.2 |
+| portrait | Before | 2.590 | 4.645 | 5.249 | 407.2 | 119.7 |
+| portrait | Optimized | 1.318 | 1.984 | 2.964 | 118.8 | 119.2 |
+| portrait | Unshaded | 0.553 | 0.891 | 1.268 | 70.5 | 118.6 |
+| landscape | Before | 2.807 | 4.879 | 5.351 | 419.9 | 118.9 |
+| landscape | Optimized | 1.499 | 2.243 | 2.914 | 145.2 | 118.2 |
+| landscape | Unshaded | 0.635 | 1.092 | 1.734 | 85.8 | 118.0 |
+
+All three runs in a group drew the same geometry. The 1080p scene averaged
+583 quads and 34 draws per frame. Runs rotated through all six possible
+orders twice. The optimized build had a lower median than the baseline in
+59 of 60 groups, including all 12 at 1080p. Optimized 1080p trial medians
+ranged from 0.587 to 1.316 ms. The host ran other workloads during testing.
+Compare builds within the same series. The earlier results below used
+a different testing session.
+
+- Apple M5 Pro, 48 GiB, macOS 26.7.2, arm64 Release, Apple Clang 21.0.0,
+  SDL 3.4.20. Every trial started a new process. Peak RSS came from
+  `/usr/bin/time -l`. The 16 RGBA8 texture pages total 17.9 MiB.
+- The [benchmark](../../../tests/shaders/bench.cpp) discards 60 warmup
+  frames, then draws 600 frames with a deterministic 60 Hz clock,
+  companion and effect changes and five casts. The phone profiles use
+  1206 × 2622 or 2622 × 1206 pixels, density 3 and zero safe insets on
+  the desktop GPU. The CSV records the actual fitted scale and the sums
+  of draws, quads and missed budgets across the 600 frames.
+- Total time covers scene construction, submission, flush and a one-pixel
+  readback that serializes CPU and GPU work. It excludes setup, shader
+  compilation, the diagnostic copy, presentation, VSync and scanout.
+  Submission may include driver waits. In the 36,000 optimized full
+  frames across five sizes, zero exceeded 16.67 ms and nine exceeded
+  8.33 ms. These are offscreen workload measurements.
+
+## Metal command buffers
+
+A second release build recorded the elapsed time from Metal's
+`GPUStartTime` to `GPUEndTime` on the completed command buffer. The
+[54 diagnostic trials](gpu.csv) used six trials per cell and the same
+600-frame workload. Each measured frame had a single completed command
+buffer containing uploads, draws and the one-pixel copy. The probe checked
+for positive timestamps and counted render passes, flushes caused by
+uniform changes and uniform writes in a private SDL build. No profiling
+hooks ship in Rift. Counts in the CSV are totals per trial.
+
+| Layout | Build | GPU P50 ms | GPU P95 ms | GPU P99 ms | Peak RSS MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1080p | Before | 1.672 | 3.814 | 4.757 | 118.7 |
+| 1080p | Optimized | 0.376 | 0.558 | 0.706 | 117.9 |
+| 1080p | Unshaded | 0.169 | 0.440 | 0.812 | 117.6 |
+| portrait | Before | 1.581 | 4.075 | 4.593 | 118.5 |
+| portrait | Optimized | 0.474 | 0.621 | 0.751 | 117.7 |
+| portrait | Unshaded | 0.174 | 0.463 | 0.753 | 117.5 |
+| landscape | Before | 1.868 | 4.387 | 4.781 | 118.7 |
+| landscape | Optimized | 0.600 | 0.878 | 1.101 | 117.7 |
+| landscape | Unshaded | 0.230 | 0.598 | 1.016 | 117.7 |
+
+The shaded scene went from **20 render passes to one**, 19 forced
+flushes to zero, and 24 uniform writes to 14 per frame. The cache reuses
+a binding only when the entire uniform block matches, including scale and
+texel size. The 1080p median GPU interval fell by 77%. The command-buffer
+measurement excludes CPU submission, driver queueing before GPU start,
+presentation and scanout. Separate trials can have different clock speeds
+and background load. Do not subtract these times from the table above.
+
+## Browser submission
+
+Chrome 159 on macOS ran the offline WebGL 2 demo at 390 × 844 CSS pixels
+and device pixel ratio 2. After ten warmups, 180 instrumented animated
+callbacks per build gave the following median counts.
+
+| Operation per frame | Before | Optimized |
+| --- | ---: | ---: |
+| Shaded draw calls | 24 | 24 |
+| Shaded vertex uploads | 24 | 2 |
+| All vertex uploads, including SDL controls | 26 | 4 |
+| Parameter vector uploads | 24 | 6 |
+| Program bindings, including SDL | 50 | 9 |
+
+A bounded stream keeps paint order and appends contiguous shaded draws
+to shared storage. The test includes wraparound. Transparency checks skip
+lighting on empty pixels, and the lake reuses an existing sample from the
+opaque scenery. All 14 Metal reference images matched byte for byte.
+Vulkan readbacks and material, texture, clip and scale checks also passed.
+API call counts measure submission work. They cannot quantify energy use.
+
+## Phone frame pacing
+
+The warm builds were close to 60 updates per second on the M5 Pro. Both
+simulators depend on the Mac. These numbers establish that the effects,
+interaction and layouts work in those environments. Real phone frame times,
+battery use, heat and sustained clock speeds are still unknown.
+
+| Target | Output | Intervals | Rate (Hz) | P50 ms | P95 ms | P99 ms | Over 25 ms | Sampled RSS MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| iOS Simulator, Metal | 1206 × 2622 | 1,800 | 59.96 | 16.69 | 17.92 | 18.28 | 1 | 181.2 |
+| iOS Simulator, Metal | 2622 × 1206 | 1,800 | 60.00 | 16.67 | 16.97 | 17.13 | 0 | 182.4 |
+| Android emulator, GLES 3 | 1080 × 2400 | 1,800 | 59.99 | 16.73 | 18.34 | 22.04 | 11 | 142.3 |
+| Android emulator, GLES 3 | 2400 × 1080 | 1,800 | 60.00 | 16.71 | 17.54 | 18.00 | 0 | 142.2 |
+| Simulator Safari, WebGL 2 | 1206 × 2142 | 600 | 59.41 | 17 | 17 | 20 | 4 | — |
+| Simulator Safari, WebGL 2 | 2622 × 1014 | 600 | 60.00 | 17 | 17 | 17 | 0 | — |
+
+[All mobile samples](mobile.csv) include the slower runs. The first
+Android test began just after a fresh emulator boot, with another emulator
+and builds active on the Mac. It averaged **41.06 Hz** in portrait and
+**48.15 Hz** in landscape. After restarting the emulator, 600 intervals
+averaged 55.77 Hz. Four 1,200-interval portrait runs then alternated
+the final and earlier optimized APKs in the order final, earlier, earlier,
+final. They averaged 59.32, 59.31, 59.90 and 60.00 Hz. The longer, warm
+Android readings above followed those checks. This comparison cannot
+isolate a cause for the slow start.
+
+- **iPhone 17 Simulator, iOS 26.5.** The old simulator path reported Apple
+  Software Renderer and took seconds per frame. The new path uses SDL's
+  Metal encoder. A release build logged elapsed time between returns from
+  `SDL_RenderPresent` while all six materials were active. The timing includes
+  scheduling and logging. It measures host loop cadence. Physical iPhones
+  use SDL GPU with Metal. The arm64 device package was built and verified
+  unsigned. No physical phone was used.
+- **Android 16, API 36.** An arm64 Pixel 7 emulator used four cores, 4 GiB
+  RAM, 420 dpi and the host GLES 3 translator. The optimized APK used
+  `-O2 -DNDEBUG` with a local debug signature. Intervals use unique actual
+  presentation timestamps from the app surface in SurfaceFlinger. Each
+  polling window overlapped the previous one. Rotation, background and
+  restore, touch input and four forced activity replacements passed.
+- **Safari 26.5.** A loopback-only copy of the web build counted consecutive
+  display list revisions with `requestAnimationFrame` after 60 warmups.
+  The portrait scene used the wolf. The landscape scene used the fox,
+  Ember and a cast. These millisecond timestamps describe browser updates.
+- **Memory.** The table uses maximum sampled process RSS on the simulator
+  and guest RSS on Android. Android's warm proportional set size peaked at
+  23.2 MiB in each orientation. The figures exclude separate GPU allocations
+  and the emulator process itself. Memory accounting differs across platforms.
+  Percentiles use nearest rank. The rates use the full observation period.
+
+## Original release measurements
+
+This section preserves the original `f36bb49` study and its raw trials.
+
 On an Apple M5 Pro at 1920 × 1080, the shaded scene took **0.94 ms**
 at the median. Drawing the same geometry without custom shaders took
 **0.36 ms**. The **0.58 ms** difference includes material validation,
 program changes, GPU work and driver waits. It amounts to about 3.5% of
 a 16.67 ms frame budget.
 
-## Native Metal
+### Native Metal
 
 Times are in milliseconds. Each percentile is the median of five trials.
 Maximum time and peak resident memory are the highest values across all
@@ -46,7 +210,7 @@ bytes and the SDL presenter 311,308 bytes. The 16 source pages total
 17.9 MiB as RGBA8 before any driver overhead. RSS includes startup and
 other process memory. GPU allocations were not measured separately.
 
-## Offline browser
+### Offline browser
 
 Headless Chrome 159.0.8154.108 used WebGL 2 via ANGLE Metal on the same
 M5 Pro. The page loaded from disk with networking disabled. Each run
@@ -61,7 +225,7 @@ the scheduling change by itself and the final build.
 This measures browser scheduling and inspection at a 60 Hz refresh
 cadence. It cannot establish GPU execution time or physical display rate.
 
-## Method and limits
+### Method and limits
 
 - Apple M5 Pro, 48 GiB unified memory, macOS 26.7.2, arm64 Release,
   Apple Clang 21.0.0 and SDL 3.4.20. Peak process RSS came from macOS

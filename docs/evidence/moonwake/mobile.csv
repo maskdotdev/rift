@@ -1,0 +1,14 @@
+platform,size,sample,intervals,rate_hz,p50_ms,p95_ms,p99_ms,max_ms,over_25ms,peak_sampled_rss_KiB,peak_sampled_pss_KiB
+iOS Simulator Metal,1206x2622,sim-release-portrait,1800,59.96,16.693,17.916,18.281,33.406,1,185504,
+iOS Simulator Metal,2622x1206,sim-release-landscape,1800,60.0,16.669,16.974,17.128,17.427,0,186816,
+Android emulator GLES,1080x2400,apk-portrait,1800,41.06,19.507,51.509,92.813,342.757,598,151344,28936
+Android emulator GLES,2400x1080,apk-landscape,1800,48.15,17.994,38.806,58.612,223.027,394,151680,28816
+Android emulator GLES,1080x2400,warmup,600,55.77,16.779,27.908,36.308,134.669,34,151704,29618
+Android emulator GLES,1080x2400,round1-final,1200,59.32,16.648,20.804,28.046,44.565,21,145088,23647
+Android emulator GLES,1080x2400,round2-earlier,1200,59.31,16.672,18.943,24.866,90.796,12,145072,23581
+Android emulator GLES,1080x2400,round3-earlier,1200,59.9,16.66,17.786,18.733,48.421,3,145116,23574
+Android emulator GLES,1080x2400,round4-final,1200,60.0,16.692,17.86,18.645,22.597,0,144920,23413
+Android emulator GLES,2400x1080,final-wide,1800,60.0,16.707,17.539,18.001,21.612,0,145656,23737
+Android emulator GLES,1080x2400,final-tall,1800,59.99,16.725,18.338,22.035,29.059,11,145728,23774
+iOS Simulator Safari,1206x2142,wolf,600,59.41,17,17,20,52,4,,
+iOS Simulator Safari,2622x1014,fox,600,60.0,17,17,17,17,0,,
