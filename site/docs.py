@@ -47,7 +47,10 @@ GROUPS = (
             "docs/agents.md",
         ),
     ),
-    ("Effects", ("docs/pixel-fx.md", "docs/combat-fx.md", "docs/fx-library.md", "docs/shore.md")),
+    (
+        "Effects",
+        ("docs/shader-fx.md", "docs/pixel-fx.md", "docs/combat-fx.md", "docs/fx-library.md", "docs/shore.md"),
+    ),
     ("Evidence", ("docs/performance-lab.md", "docs/verification.md")),
     ("Contributing", ("CONTRIBUTING.md",)),
 )

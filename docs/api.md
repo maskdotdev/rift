@@ -1083,3 +1083,13 @@ host or UI. Only `rift/fx/draw.hpp` includes Rift's UI.
 | `rift/fx/projectiles.hpp` | The projectile pack. |
 | `rift/fx/rewards.hpp` | The rewards pack. |
 | `rift/fx/status.hpp` | The status effect pack. |
+
+The shader effects are optional and header-only too. They build ordinary
+[fragment programs and materials](#shader-materials). See [Shader effects](shader-fx.md).
+
+| Header | Purpose |
+| --- | --- |
+| `rift/shader_fx.hpp` | `shader_fx::Library`, which lists a project's programs, and its bounded `Table` of frame slots. |
+| `rift/shader_fx/sprite.hpp` | Sprite effects: `Flash`, `Duotone`, `Outline`, `Shine`, `Dissolve` and `Aura`. |
+| `rift/shader_fx/surface.hpp` | Scene effects: `Lighting`, `Water` and its `Ripple`. |
+| `rift/shader_fx/common.hpp` | Shared parameter checks and GLSL helpers for the effects. |

@@ -32,6 +32,7 @@ During paint, bind once and select a slot for each group of draws.
 Here the first slot uses the second program. Passing `hero.uv` keeps
 the outline inside that sprite's atlas cell.
 
+<!-- snippet: effects -->
 ```cpp
 void paint(rift::Ui& ui, rift::Image hero, rift::Image enemy, float hit) {
     Kit::bind(ui, fx::Outline{hero.uv, rift::rgb(0x75eaff), 2},
@@ -59,6 +60,7 @@ The scene below shares a ripple between a lake and a reflected sprite.
 The reflection is a second, flipped draw of the source image. Neither draw
 needs a copy of the framebuffer.
 
+<!-- snippet: effects -->
 ```cpp
 void pool(rift::Ui& ui, rift::Image lake, rift::Image hero,
           uint32_t now_ms, uint32_t age_ms, bool reflect) {
