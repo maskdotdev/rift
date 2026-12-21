@@ -190,6 +190,23 @@ void Scene::paint(Ui& ui) {
     sort();
     const Entry* const entries = in_scratch_ ? scratch_.data() : order_.data();
     const Visual* const visuals = sprites_.data();
+    if (any_material_) {
+        // Keep depth order across shader changes. The normal bulk path below
+        // also handles an entire scene drawn under a single MaterialScope.
+        const auto inherited = ui.active_material();
+        for (size_t i = 0; i < n; ++i) {
+            const Entry& e = entries[i];
+            const Visual& s = visuals[e.index];
+            ui.use_material(e.material ? e.material : inherited);
+            if (e.transformed) {
+                ui.sprite(s.destination, s.image, poses_[e.index], s.tint);
+            } else {
+                ui.image(s.destination, s.image, s.tint);
+            }
+        }
+        ui.use_material(inherited);
+        return;
+    }
     Ui::Bank& bank = *ui.back_;
     Quad* const quads = bank.quads.data();
     uint32_t qcount = bank.quad_count;

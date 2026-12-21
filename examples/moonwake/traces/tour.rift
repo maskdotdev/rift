@@ -1,0 +1,40 @@
+# Moonrise. Touch the water and compare the original artwork.
+wait 1150
+key f
+wait 1850
+key c
+wait 1200
+key c
+wait 650
+# Move the light to the wolf, then set the fox ablaze.
+key f
+wait 1400
+key 4
+wait 450
+key 3
+expect companion fox
+expect aura ember
+wait 1800
+key f
+wait 1350
+key h
+key f
+wait 2250
+# Phase through the elder dragon and let it reappear.
+key h
+key 4
+wait 500
+key 3
+expect companion dragon
+expect aura phase
+wait 3750
+key 3
+wait 900
+# Return to the pool and close on another ripple.
+key 4
+key 3
+key f
+wait 1700
+expect casts 5
+expect companion wolf
+expect aura frost

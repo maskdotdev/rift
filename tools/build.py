@@ -195,6 +195,8 @@ def configure(name, settings, target=None, env=None):
         "RIFT_SDL": "ON",
     }
     options.update(settings)
+    if options["RIFT_SDL"] == "ON" and not settings.get("CMAKE_TOOLCHAIN_FILE"):
+        options.setdefault("RIFT_SHADERC", os.environ.get("RIFT_SHADERC", "OFF"))
     options["RIFT_PROJECT_DIR"] = ""
     if options["RIFT_EXAMPLES"] == "ON":
         manifest(PROJECT)
@@ -323,7 +325,9 @@ def windows_cross(dest):
         ROOT / "src" / (f + ".cpp")
         for f in ("geometry", "input", "lighting", "scene", "text", "ui", "water")
     ]
-    sources += [ROOT / "hosts/sdl" / (f + ".cpp") for f in ("presenter", "input", "inbox")]
+    sources += [
+        ROOT / "hosts/sdl" / (f + ".cpp") for f in ("presenter", "input", "inbox", "shaders")
+    ]
     sources += [ROOT / "hosts/sdl/main.cpp", *sorted(PROJECT.glob("*.cpp"))]
     work = OUT / "win64"
     work.mkdir(parents=True, exist_ok=True)

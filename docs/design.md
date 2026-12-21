@@ -18,7 +18,7 @@ No display list borrows text, application objects or GPU pointers.
    bank repeatedly without rebuilding it. It must finish reading it before reuse.
 
 All logical bounds are half open. Earlier paint is behind later paint. Batching
-joins only adjacent texture and clip matches. World sprites have an explicit
+joins only adjacent texture, clip and material matches. World sprites have an explicit
 ground depth separate from the visible image origin. Rotated sprites cull
 against their transformed bounds. Quad order refers to texture corners and
 reflected sprites reverse winding. Disable backface culling. UI drawing is in logical
@@ -45,6 +45,11 @@ coordinate calculation on a large triangle. The presenter draws affected
 white samples as untextured color in place, preserving clips and paint order.
 This fallback applies only to the declared white image.
 
+An optional [material table](shaders.md) belongs to each display list. The
+core copies validated program indices and finite parameters into the candidate
+bank. Zero selects ordinary drawing. A shaded batch needs a nonzero texture
+page. Shader source, compilation and resource lifetime belong to the host.
+
 ## Capacity and cost
 
 Keep the UI and scene in persistent host storage. Placing the UI on a small
@@ -56,6 +61,9 @@ scratch. The agent serializer uses caller-owned memory only when requested.
 | --- | ---: |
 | Quads per published frame | 12,288 |
 | Consecutive draw batches | 1,024 |
+| Fragment programs per host table | 16 |
+| Materials per frame | 32 |
+| Four-component float parameters per material | 8 |
 | Visible semantic controls | 512 |
 | Nested clips | 24 |
 | Texture pages in addition to page zero | 64 |

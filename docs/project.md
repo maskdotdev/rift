@@ -183,6 +183,11 @@ Page zero draws untextured geometry. Page one names the first declared
 with icons. The host validates every PNG's dimensions on load. Supply
 normalized UV rectangles and leave gutters for filtered atlas samples.
 
+For [fragment shaders](shaders.md), declare a static `App::shaders` table.
+Use `ui.materials` to set parameters for the frame and `MaterialScope` to
+shade a group of draws. A sprite can select its own material. See
+[Moonwake](../examples/moonwake/README.md) for a working project.
+
 ## Text
 
 `measure` and `label` take one UTF-8 line. `measure_paragraph` and `paragraph`

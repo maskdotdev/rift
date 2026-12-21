@@ -12,11 +12,16 @@ class Textures final {
     Textures& operator=(const Textures&) = delete;
     ~Textures() { release(); }
     std::span<SDL_Texture* const> pages() const { return {textures_.data(), count_}; }
+    const Shaders& shaders() const { return shaders_; }
+    bool shader_error() const { return shader_error_; }
     void swap(Textures& other) {
         textures_.swap(other.textures_);
+        shaders_.swap(other.shaders_);
         std::swap(count_, other.count_);
+        std::swap(shader_error_, other.shader_error_);
     }
     void release() {
+        shaders_.release();
         for (auto& page : textures_) {
             if (page) {
                 SDL_DestroyTexture(page);
@@ -25,21 +30,29 @@ class Textures final {
         }
         count_ = 0;
     }
-    bool load(SDL_Renderer* renderer, const char* directory, std::span<const TexturePage> pages) {
+    bool load(SDL_Renderer* renderer, const char* directory, std::span<const TexturePage> pages,
+              std::span<const FragmentShader> programs = {}) {
+        shader_error_ = false;
         if (!renderer || !directory || pages.size() > page_limit) {
             return SDL_SetError("invalid renderer, asset root or page count");
         }
         // A failed reload leaves the existing set untouched.
         Textures next;
+        if (!next.shaders_.load(renderer, programs)) {
+            shader_error_ = true;
+            return false;
+        }
         if (!next.load_pages(renderer, directory, pages)) {
             return false;
         }
-        textures_.swap(next.textures_);
-        count_ = pages.size();
+        next.count_ = pages.size();
+        swap(next);
         return true;
     }
 
   private:
+    Shaders shaders_;
+    bool shader_error_ = false;
     std::array<SDL_Texture*, page_limit> textures_{};
     size_t count_ = 0;
     bool load_pages(SDL_Renderer* renderer, const char* directory, std::span<const TexturePage> pages) {
@@ -63,6 +76,16 @@ class Textures final {
             if (!valid) {
                 SDL_DestroySurface(image);
                 return SDL_SetError("incompatible asset dimensions for %s", path);
+            }
+            // A custom fragment samples one straight-alpha RGBA texture.
+            // SDL's own shaders normally expand palette indices and RGBX.
+            if (shaders_.accelerated() && image->format != SDL_PIXELFORMAT_RGBA32) {
+                auto* rgba = SDL_ConvertSurface(image, SDL_PIXELFORMAT_RGBA32);
+                SDL_DestroySurface(image);
+                if (!rgba) {
+                    return false;
+                }
+                image = rgba;
             }
             auto& page = textures_[i];
             page = SDL_CreateTextureFromSurface(renderer, image);
@@ -100,6 +123,7 @@ template <typename App> void release_pages(App& app) {
 inline bool present(rift::sdl::Presenter& painter, SDL_Renderer* renderer, const Textures& textures,
                     rift::View view, float scale) {
     return SDL_SetRenderDrawColor(renderer, 6, 18, 22, 255) && SDL_RenderClear(renderer) &&
-           painter.draw(renderer, view, textures.pages(), scale) && SDL_RenderPresent(renderer);
+           painter.draw(renderer, view, textures.pages(), scale, &textures.shaders()) &&
+           SDL_RenderPresent(renderer);
 }
 } // namespace rift::sdl

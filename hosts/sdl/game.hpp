@@ -10,6 +10,7 @@ struct Game {
     Client<project::App> client;
     Ui& ui() { return client.app.ui; }
     std::span<const TexturePage> pages() const { return project::pages; }
+    std::span<const FragmentShader> shaders() const { return project_shaders<project::App>(); }
     Viewport viewport(int width, int height, Insets insets, float density) {
         return project::viewport(width, height, insets, density);
     }

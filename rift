@@ -29,7 +29,13 @@ def args():
     font = commands.add_parser("font", help="compile a font and metrics into a new folder")
     font.add_argument("source", type=Path)
     font.add_argument("output", type=Path)
-    project_command("build", "compile the native runtime and game")
+    compile_game = project_command("build", "compile the native game or an offline browser build")
+    compile_game.add_argument(
+        "--html", type=Path, metavar="GAME.html", help="build a single offline WebAssembly page"
+    )
+    compile_game.add_argument(
+        "--poster", type=Path, metavar="FRAME.png", help="show a game frame while the offline page opens"
+    )
     project_command("play", "launch the native game")
     lab = commands.add_parser("lab", help="open the interactive performance lab")
     output = lab.add_mutually_exclusive_group()
@@ -102,6 +108,7 @@ def args():
     record.add_argument("output", type=Path)
     record.add_argument("--size", default="1280x720", help="fixed, even pixel dimensions")
     record.add_argument("--fps", default=30, type=int, help="1 to 60 frames per second")
+    record.add_argument("--gpu", action="store_true", help="use offscreen GPU rendering with shaders")
     for name in ("inspect", "replay", "capture"):
         cmd = project_command(
             name,
@@ -118,6 +125,7 @@ def args():
             cmd.add_argument("--trace", help="optional trace path or - for stdin")
         if name == "capture":
             cmd.add_argument("output", type=Path)
+            cmd.add_argument("--gpu", action="store_true", help="use offscreen GPU rendering with shaders")
     verify = project_command("verify", "compare a local export with its file manifest")
     verify.add_argument("target", choices=build.TARGETS)
     package = project_command("export", "create a local build without submitting it")
@@ -211,13 +219,17 @@ def main():
         root = build.native("cpu", headless=True, target="rift_soak")
         build.run([build.example(root, "rift_soak"), option.seed, option.steps], output=True)
         return
-    if command == "lab":
-        build.select_project(build.ROOT / "examples/lab")
+    if command in ("lab", "build"):
+        if command == "lab":
+            build.select_project(build.ROOT / "examples/lab")
+        elif option.poster and not option.html:
+            raise ValueError("--poster requires --html")
         if option.html:
             from tools.lab import standalone
 
-            print(json.dumps(standalone.write(option.html)))
+            print(json.dumps(standalone.write(option.html, getattr(option, "poster", None))))
             return
+    if command == "lab":
         if option.record:
             from tools import record
 
@@ -243,15 +255,17 @@ def main():
     if command == "record":
         from tools import record
 
-        print(json.dumps(record.movie(option.trace, option.output, option.size, option.fps)))
+        print(json.dumps(record.movie(option.trace, option.output, option.size, option.fps, option.gpu)))
         return
     if command in ("inspect", "replay", "capture"):
-        gpu = command == "capture"
-        root = build.native("native" if gpu else "cpu", headless=not gpu, target="rift_probe")
+        capture = command == "capture"
+        root = build.native("native" if capture else "cpu", headless=not capture, target="rift_probe")
         argv = [build.example(root, "rift_probe"), "--size", option.size]
         if option.trace:
             argv += ["--trace", option.trace]
-        if gpu:
+        if capture:
+            if option.gpu:
+                argv += ["--renderer", "gpu"]
             option.output.parent.mkdir(parents=True, exist_ok=True)
             argv += ["--capture", option.output]
         build.run(argv, output=True)

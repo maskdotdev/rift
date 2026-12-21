@@ -73,6 +73,22 @@ Build a [single offline page](docs/performance-lab.md#open-it-offline) with
 [record a 36-second tour](docs/performance-lab.md#record-a-tour) using
 `./rift lab --record out/lab.mp4`.
 
+## Fragment shaders
+
+In [Moonwake](examples/moonwake/README.md), drag a light across the lake,
+cast a ripple or switch the companion between frost, fire and a phase effect.
+Press C to compare the original artwork. The [shader guide](docs/shaders.md)
+covers Metal, WebGL 2, OpenGL ES 3 and optional Vulkan support.
+
+The demo requires a local checkout of Fractara for the
+[original artwork](examples/moonwake/assets/credits.txt).
+
+```sh
+python3 examples/moonwake/import_art.py /path/to/fractara
+./rift play --project examples/moonwake
+./rift build --project examples/moonwake --html out/Moonwake.html  # Emscripten
+```
+
 ## Pixel effects
 
 Run `./rift play --project examples/starfall` to try **[Starfall](examples/starfall/README.md)**.

@@ -1,0 +1,39 @@
+expect actionable cast
+expect selected lighting
+expect selected water
+expect selected aura
+expect companion wolf
+tap cast
+expect casts 1
+wait 480
+key 1
+expect lighting off
+key 2
+expect water off
+key 3
+expect aura ember
+tap companion
+expect companion fox
+tap pause
+expect selected pause
+wait 1000
+tap compare
+expect selected compare
+tap compare
+key p
+key r
+expect companion wolf
+expect casts 0
+size 390x844
+expect actionable cast
+expect actionable lighting
+expect actionable water
+expect actionable aura
+expect actionable companion
+expect actionable pause
+expect actionable compare
+size 844x390
+key next
+key accept
+size 1280x720
+expect actionable cast

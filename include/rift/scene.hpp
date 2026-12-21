@@ -9,6 +9,7 @@ struct Sprite {
     float ground_y;
     int8_t layer = 0;
     Color tint{};
+    uint16_t material = 0; // Inherit the surrounding Ui material unless specified.
 };
 
 // Stable ascending layer, then ground Y (sixteenth of a logical unit), then
@@ -27,6 +28,7 @@ class Scene final {
         sorted_ = true;
         in_scratch_ = false;
         any_transformed_ = false;
+        any_material_ = false;
     }
     inline void add(Sprite sprite);
     inline void add(Sprite sprite, Pose pose);
@@ -39,6 +41,7 @@ class Scene final {
         uint32_t key;
         uint16_t index;
         uint8_t transformed;
+        uint8_t material;
     };
     void sort();
     void materialize();
@@ -59,6 +62,7 @@ class Scene final {
     bool sorted_ = true;
     bool in_scratch_ = false;
     bool any_transformed_ = false;
+    bool any_material_ = false;
 };
 
 inline void Scene::add(Sprite sprite) {
@@ -68,6 +72,10 @@ inline void Scene::add(Sprite sprite) {
     const size_t n = count_;
     if (n == sprite_limit) [[unlikely]] {
         error_ = Error::sprite_overflow;
+        return;
+    }
+    if (sprite.material > material_limit) [[unlikely]] {
+        error_ = Error::material;
         return;
     }
     if (!valid(sprite.destination) || !(sprite.ground_y >= -524288.f && sprite.ground_y < 524288.f))
@@ -102,7 +110,8 @@ inline void Scene::add(Sprite sprite) {
         max_layer_ = layer;
     }
     sprites_[n] = {sprite.destination, sprite.image, sprite.tint};
-    order_[n] = {key, uint16_t(n), 0};
+    order_[n] = {key, uint16_t(n), 0, uint8_t(sprite.material)};
+    any_material_ |= sprite.material != 0;
     count_ = n + 1;
 }
 

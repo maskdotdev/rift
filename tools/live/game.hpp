@@ -14,6 +14,7 @@ class Module final {
     void swap(Module& other);
     Ui& ui() { return api_->ui(data_); }
     std::span<const TexturePage> pages() const { return api_->pages(); }
+    std::span<const FragmentShader> shaders() const { return api_->shaders(); }
     Viewport viewport(int w, int h, Insets edges, float density) {
         return api_->viewport(w, h, edges, density);
     }

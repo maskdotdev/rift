@@ -11,23 +11,40 @@
   body { margin:0; overflow:hidden }
   /* SDL temporarily sets inline 1px dimensions when recreating a high-DPI window. */
   #canvas { display:block; width:100vw !important; height:100dvh !important; outline:0; touch-action:none }
-  #status { position:fixed; inset:0; display:grid; place-content:center; letter-spacing:.08em;
-            background:#09191f; text-align:center; pointer-events:none }
+  #status { position:fixed; inset:0; display:grid; place-content:center; padding:5vh 6vw;
+            background:#09191f; text-align:center; line-height:1.5; text-wrap:balance;
+            font:500 clamp(15px,2vw,22px)/1.5 system-ui,sans-serif; color:#fff4d0 }
   #status[hidden] { display:none }
 </style>
 <canvas id="canvas" aria-label="@RIFT_TITLE@. Use arrows and Enter, or tap targets." tabindex="0"></canvas>
-<div id="status" role="status">Opening @RIFT_TITLE@…</div>
+<div id="status" role="status">To play @RIFT_TITLE@, open this file directly in a browser like Safari or Chrome with JavaScript enabled.</div>
 <script>
   const canvas = document.getElementById('canvas');
   const statusNode = document.getElementById('status');
   let phase = 'loading';
-  const fail = () => {
+  statusNode.textContent = 'Opening ' + document.title + '…';
+  const help = 'Open this file directly in a browser like Safari or Chrome with WebAssembly and WebGL 2 enabled.';
+  // An embedded preview can allow JavaScript but block the game or its first frame.
+  // Keep accepting a late first frame on a slow device or in a background tab.
+  const startupTimer = setTimeout(() => {
+    if (phase === 'loading') statusNode.textContent = 'Still waiting for the game. ' + help;
+  }, 8000);
+  const fail = (reason = 'The game could not start.') => {
+    if (phase === 'failed') return;
+    clearTimeout(startupTimer);
     phase = 'failed';
     statusNode.hidden = false;
-    statusNode.textContent = 'Rift could not start. Check WebGL and reload.';
+    statusNode.textContent = reason + ' ' + help;
   };
+  const startupError = () => { if (phase === 'loading') fail(); };
+  window.addEventListener('error', startupError);
+  window.addEventListener('unhandledrejection', startupError);
+  if (typeof WebAssembly === 'undefined') fail('WebAssembly is unavailable here.');
   canvas.addEventListener('contextmenu', event => event.preventDefault());
-  canvas.addEventListener('webglcontextlost', fail);
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    fail('The graphics context was lost. Reload to try again.');
+  });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   window.rift = Object.freeze({
     phase: () => phase,
@@ -38,9 +55,12 @@
     },
   });
   var Module = {
-    canvas, onAbort: fail,
-    riftFailed: fail,
+    canvas, onAbort: () => fail(),
+    riftFailed: () => fail('WebGL 2 or a game resource failed to load.'),
     riftReady() {
+      clearTimeout(startupTimer);
+      window.removeEventListener('error', startupError);
+      window.removeEventListener('unhandledrejection', startupError);
       phase = 'ready';
       statusNode.hidden = true;
       if (window === window.top) canvas.focus();

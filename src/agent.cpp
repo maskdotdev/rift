@@ -195,6 +195,10 @@ std::string_view inspect(const Ui& ui, float scale, std::span<char> buffer) {
     w.integer(frame.quads.size());
     w.put(",\"batches\":");
     w.integer(frame.batches.size());
+    if (!frame.materials.empty()) {
+        w.put(",\"materials\":");
+        w.integer(frame.materials.size());
+    }
     w.put(",\"culled\":");
     w.integer(frame.culled);
     w.put(",\"controls\":[");

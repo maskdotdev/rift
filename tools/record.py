@@ -10,7 +10,7 @@ from pathlib import Path
 from . import build
 
 
-def movie(trace, path, size, fps):
+def movie(trace, path, size, fps, gpu=False):
     if not 1 <= fps <= 60:
         raise ValueError("use a frame rate between 1 and 60")
     dims = re.fullmatch(r"([0-9]{3,4})x([0-9]{3,4})", size)
@@ -46,6 +46,8 @@ def movie(trace, path, size, fps):
             "--report",
             result,
         ]
+        if gpu:
+            producer.extend(["--renderer", "gpu"])
         encode_frames(producer, encoder, size, fps, video)
         report = json.loads(result.read_text(encoding="utf-8"))
         if not report["frames"] or video.stat().st_size == 0:

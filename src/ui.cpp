@@ -74,8 +74,9 @@ const char* describe(Error code) {
                                   "font",
                                   "sprite_overflow",
                                   "layout",
-                                  "invalid_role"};
-    static_assert(std::size(names) == size_t(Error::invalid_role) + 1);
+                                  "invalid_role",
+                                  "material"};
+    static_assert(std::size(names) == size_t(Error::material) + 1);
     return size_t(code) < std::size(names) ? names[size_t(code)] : "unknown";
 }
 const char* describe(Role role) {
@@ -91,7 +92,8 @@ View Ui::view() const {
             {b.controls.data(), b.control_count},
             revision_,
             b.culled,
-            b.white};
+            b.white,
+            {b.materials.data(), b.material_count}};
 }
 Error Ui::begin(Rect bounds, uint16_t pages, Image white) {
     if (recording_) {
@@ -114,6 +116,7 @@ Error Ui::begin(Rect bounds, uint16_t pages, Image white) {
     active_clip_bottom_ = bounds.bottom();
     b.bounds = bounds;
     b.quad_count = b.batch_count = b.control_count = b.culled = 0;
+    material_ = b.material_count = 0;
     depth_ = 0;
     pages_ = pages;
     b.white = white;
@@ -139,6 +142,7 @@ Error Ui::finish() {
     }
     recording_ = false;
     ok_recording_ = false;
+    material_ = 0;
     active_batch_ = nullptr;
     active_page_ = UINT16_MAX;
     if (depth_ != 0) {
@@ -188,6 +192,35 @@ bool Ui::check(Image image) {
     reject(Error::texture);
     return false;
 }
+void Ui::materials(size_t programs, std::span<const Material> table) {
+    if (!ready()) {
+        return;
+    }
+    if (back_->material_count || table.empty() || table.size() > material_limit ||
+        programs > shader_limit) {
+        return reject(Error::material);
+    }
+    for (const auto& entry : table) {
+        if (!entry.valid(programs)) {
+            return reject(Error::material);
+        }
+    }
+    std::copy(table.begin(), table.end(), back_->materials.begin());
+    back_->material_count = uint16_t(table.size());
+}
+void Ui::use_material(uint16_t slot) {
+    if (!ready()) {
+        return;
+    }
+    if (slot > back_->material_count) {
+        return reject(Error::material);
+    }
+    if (slot != material_) {
+        material_ = slot;
+        active_page_ = UINT16_MAX;
+        active_batch_ = nullptr;
+    }
+}
 bool Ui::acquire_batch(uint16_t page) {
     Bank& b = *back_;
     assert(recording_ && error_ == Error::ok);
@@ -196,14 +229,18 @@ bool Ui::acquire_batch(uint16_t page) {
         reject(Error::quad_overflow);
         return false;
     }
+    if (material_ && !page) [[unlikely]] {
+        reject(Error::material);
+        return false;
+    }
     Batch* batch = b.batch_count ? &b.batches[b.batch_count - 1] : nullptr;
-    if (!batch || batch->page != page || batch->clip != active_clip_) {
+    if (!batch || batch->page != page || batch->material != material_ || batch->clip != active_clip_) {
         if (b.batch_count == batch_limit) [[unlikely]] {
             reject(Error::batch_overflow);
             return false;
         }
         batch = &b.batches[b.batch_count++];
-        *batch = {active_clip_, qcount, 0, page};
+        *batch = {active_clip_, qcount, 0, page, material_};
     }
     active_batch_ = batch;
     active_page_ = page;

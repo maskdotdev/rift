@@ -3,23 +3,55 @@
 #include <rift/client.hpp>
 #include <rift/input.hpp>
 
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || (defined(SDL_PLATFORM_IOS) && TARGET_OS_SIMULATOR)
+#define RIFT_SDL_GLES
+#endif
+
 namespace rift::sdl {
 
 struct Stats {
     uint32_t draws = 0, quads = 0, clips = 0;
 };
 
+// Renderer-owned programs. Load and release on the renderer thread. A failed
+// replacement preserves the installed set. Release before destroying renderer.
+class Shaders final {
+  public:
+    Shaders() = default;
+    Shaders(const Shaders&) = delete;
+    Shaders& operator=(const Shaders&) = delete;
+    ~Shaders() { release(); }
+    [[nodiscard]] bool load(SDL_Renderer* renderer, std::span<const FragmentShader> programs);
+    void release();
+    void swap(Shaders& other);
+    bool accelerated() const;
+
+  private:
+    friend class Presenter;
+    struct Data;
+    Data* data_ = nullptr;
+    bool validate(SDL_Renderer* renderer, std::span<const Material> materials) const;
+    bool texture_ready(SDL_Texture* texture) const;
+#ifdef RIFT_SDL_GLES
+    bool submit(SDL_Texture* texture, const Material& material, const SDL_Rect& clip, float scale,
+                std::span<const SDL_Vertex> vertices) const;
+    bool finish() const;
+#else
+    bool bind(SDL_Texture* texture, const Material* material, float scale) const;
+#endif
+};
+
 // Borrows the renderer and textures for the duration of draw(). Use with a
 // full-target, unscaled SDL_Renderer. Page n maps to textures[n - 1].
 class Presenter final {
   public:
+    static constexpr size_t chunk = 2048;
     Presenter();
     [[nodiscard]] bool draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* const> textures,
-                            float scale);
+                            float scale, const Shaders* shaders = nullptr);
     Stats stats() const { return stats_; }
 
   private:
-    static constexpr size_t chunk = 2048;
     std::array<SDL_Vertex, chunk * 4> vertices_{};
     std::array<int, chunk * 6> indices_{};
     Stats stats_{};

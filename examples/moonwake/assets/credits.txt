@@ -1,0 +1,25 @@
+Moonwake, a local Rift shader demonstration
+
+Fractara sprites and skill art belong to their respective rights holders.
+This local example does not grant redistribution rights to the artwork.
+The source paths below are relative to packages/client/public in Fractara
+at 65674a3c38f3b7057103d26da2ae7fb2966f34ed. The PNGs are unmodified.
+The numbers identify the source bytes with SHA-256.
+
+f24d19b790ff63f599d11ada9cb8837e1e7ae129e1ad25399b9052222a354648  sprites/buildings/lighthouse-cottage-night-v1.png
+2c82383a675f19b08722ba9e21ef10df98a60dd1d7424faf5c675b3cd7ded6a9  sprites/environment/healing-spruce-v2.png
+015da6e50ec34d74839a1876b4f496ad9eddcd20b2019a18eef0c8ffe4a8a4c2  sprites/environment/vegetation/amber-tree.png
+59ba965ff28b24218d738bd53d9192bf4831c6f953aee61b9adc652696b4e874  sprites/environment/plant-growth/nightmint-established-v1.png
+8237d0753c4a5595a0506766858822400770106338ecd9a243438a32aec45c6a  sprites/merfolk-city/prop-tideglass-lamp-post-v1.png
+9987ac6e9e4f2678f7bc915ab3c5d62b702e407ca85a44adc2c3ed393bf2e547  sprites/companions/moonfrost-wolf-apex-v1.png
+9efea7f10f1f0c45bafd5d993dc7e8f1562db08634f8fc978272c17223b38283  sprites/companions/veilfox-apex-v1.png
+85a69fb5091d26711874c14d34167915613235b28e01d02e9006152c5f0dfa96  sprites/companions/dragon-elder-v1.png
+20c58409af59101644ca33a9f2b9c2fd240f3dbda32d8891e2e768f212c3658d  assets/skill-art/heretic-grace-v1.png
+2cc0fd080599a5a85c24abd1bf23087b257a53b4e2da39480e226ae9340ca27b  assets/skill-art/composure-v1.png
+9f64468b9fc7e0809758f44830f15dc057dc07cf5f6cec955a337cfa956c8b58  assets/skill-art/riftweaving-v1.png
+0d07afde813438ae819a7d65d99af2edc067cd60dcd3101903437b30aca671ed  assets/pet-skill-art/dragon-fire-v1.png
+82bfd4eeac6fb072ebb95a04d68a219dad2c612a91fb883ccfb3aa1737e06c2b  assets/skill-art/heretic-ruin-v1.png
+
+Valley and islet textures were generated for this example. See art.md.
+The type atlas is baked from the Alegreya and Source Sans 3 fonts in
+examples/ruins/fonts. The font and SDL licenses accompany the textures.

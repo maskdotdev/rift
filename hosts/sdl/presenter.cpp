@@ -85,19 +85,31 @@ Presenter::Presenter() {
     }
 }
 bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* const> textures,
-                     float scale) {
+                     float scale, const Shaders* shaders) {
     stats_ = {};
     if (!renderer || !(scale > 0 && scale <= 64) || !valid(view.bounds) || view.bounds.empty() ||
         view.batches.size() > batch_limit || view.quads.size() > quad_limit) {
         return SDL_SetError("Rift: invalid renderer, scale or frame");
+    }
+    if (!view.materials.empty()) {
+        if (!shaders) {
+            return SDL_SetError("Rift: missing shader table");
+        }
+        if (!shaders->validate(renderer, view.materials)) {
+            return false;
+        }
     }
     // Preflight all resources before issuing even the first draw.
     size_t next = 0;
     for (const Batch& batch : view.batches) {
         if (batch.first != next || batch.count == 0 || batch.count > view.quads.size() - next ||
             batch.page > textures.size() || (batch.page && !textures[batch.page - 1]) ||
-            !valid(batch.clip) || batch.clip.empty()) {
+            !valid(batch.clip) || batch.clip.empty() || batch.material > view.materials.size() ||
+            (batch.material && !batch.page)) {
             return SDL_SetError("Rift: invalid batch or missing texture page %u", unsigned(batch.page));
+        }
+        if (batch.material && !shaders->texture_ready(textures[batch.page - 1])) {
+            return false;
         }
         next += batch.count;
     }
@@ -111,6 +123,17 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
     const bool software = driver && std::strcmp(driver, "software") == 0;
     const bool unit_scale = scale == 1.f;
     Rect clip{};
+#ifndef RIFT_SDL_GLES
+    struct Restore {
+        SDL_Renderer* renderer;
+        bool bound = false;
+        ~Restore() {
+            if (bound) {
+                SDL_SetGPURenderState(renderer, nullptr);
+            }
+        }
+    } restore{renderer};
+#endif
     for (const Batch& batch : view.batches) {
         if (clip != batch.clip) {
             clip = batch.clip;
@@ -121,6 +144,16 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
             ++stats_.clips;
         }
         SDL_Texture* page = batch.page ? textures[batch.page - 1] : nullptr;
+        const Material* material = batch.material ? &view.materials[batch.material - 1] : nullptr;
+#ifndef RIFT_SDL_GLES
+        if (!software && (material || restore.bound)) {
+            if (!shaders->bind(page, material, scale)) {
+                SDL_SetRenderClipRect(renderer, nullptr);
+                return false;
+            }
+            restore.bound = material != nullptr;
+        }
+#endif
         auto quads = view.quads.subspan(batch.first, batch.count);
         while (!quads.empty()) {
             SDL_Texture* texture = page;
@@ -153,8 +186,18 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
                     expand_chunk<true, false>(vertices_.data(), src, count, scale);
                 }
             }
-            if (!SDL_RenderGeometry(renderer, texture, vertices_.data(), int(count * 4),
-                                    indices_.data(), int(count * 6))) {
+            bool submitted;
+#ifdef RIFT_SDL_GLES
+            if (material) {
+                submitted = shaders->submit(texture, *material, scissor(clip, scale), scale,
+                                            {vertices_.data(), count * 4});
+            } else
+#endif
+            {
+                submitted = SDL_RenderGeometry(renderer, texture, vertices_.data(), int(count * 4),
+                                               indices_.data(), int(count * 6));
+            }
+            if (!submitted) {
                 SDL_SetRenderClipRect(renderer, nullptr);
                 return false;
             }
@@ -163,6 +206,13 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
             quads = quads.subspan(count);
         }
     }
-    return SDL_SetRenderClipRect(renderer, nullptr);
+    if (!SDL_SetRenderClipRect(renderer, nullptr)) {
+        return false;
+    }
+#ifdef RIFT_SDL_GLES
+    return view.materials.empty() || shaders->finish();
+#else
+    return true;
+#endif
 }
 } // namespace rift::sdl

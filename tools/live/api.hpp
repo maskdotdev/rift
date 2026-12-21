@@ -5,7 +5,7 @@
 #include <rift/reload.hpp>
 
 namespace rift::live {
-inline constexpr uint32_t protocol = 6; // Letter accelerators on the measured host.
+inline constexpr uint32_t protocol = 7; // Fragment program table and material-aware display lists.
 struct Api {
     uint32_t version;
     size_t size, ui_bytes, state_bytes;
@@ -13,6 +13,7 @@ struct Api {
     void (*destroy)(void*);
     Ui& (*ui)(void*);
     std::span<const TexturePage> (*pages)();
+    std::span<const FragmentShader> (*shaders)();
     Viewport (*viewport)(int, int, Insets, float);
     Error (*render)(void*, Viewport, bool measure);
     void (*presented)(void*, bool interrupted);

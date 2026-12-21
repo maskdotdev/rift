@@ -1,5 +1,6 @@
 #pragma once
 #include <rift/geometry.hpp>
+#include <rift/shader.hpp>
 
 #include <array>
 #include <cstdint>
@@ -47,7 +48,8 @@ enum class Error : uint8_t {
     font,
     sprite_overflow,
     layout,
-    invalid_role
+    invalid_role,
+    material
 };
 const char* describe(Error code);
 
@@ -84,6 +86,7 @@ struct Batch {
     Rect clip;
     uint32_t first, count;
     uint16_t page;
+    uint16_t material = 0; // Zero selects the ordinary texture and tint path.
 };
 
 struct Name {
@@ -115,6 +118,7 @@ struct View {
     uint64_t revision;
     uint32_t culled;
     Image white{}; // Opaque white sample used for solid geometry in this frame.
+    std::span<const Material> materials{};
     const Control* find(std::string_view name) const;
     const Control* hit(Point p) const;
     // A semantic or controller action must be reachable at the clipped center.
@@ -188,6 +192,10 @@ class Ui final {
     Rect clip() const { return recording_ ? active_clip_ : banks_[front_].bounds; }
     void push_clip(Rect area);
     void pop_clip();
+    // Install once per frame. Slots are one-based, zero restores regular drawing.
+    void materials(size_t programs, std::span<const Material> table);
+    void use_material(uint16_t slot);
+    uint16_t active_material() const { return material_; }
 
     RIFT_ALWAYS_INLINE void fill(Rect area, Color color);
     RIFT_ALWAYS_INLINE void gradient(Rect area, Color top, Color bottom);
@@ -228,6 +236,8 @@ class Ui final {
         Image white{};
         std::array<Quad, quad_limit> quads;
         std::array<Batch, batch_limit> batches;
+        std::array<Material, material_limit> materials;
+        uint16_t material_count = 0;
         std::array<Control, control_limit> controls;
         uint32_t quad_count = 0, batch_count = 0, control_count = 0, culled = 0;
     };
@@ -277,6 +287,7 @@ class Ui final {
     uint16_t depth_ = 0, pages_ = 0;
     uint16_t used_name_count_ = 0;
     uint16_t active_page_ = UINT16_MAX;
+    uint16_t material_ = 0;
     Error error_ = Error::ok;
     bool recording_ = false;
     bool ok_recording_ = false;
@@ -441,6 +452,20 @@ RIFT_ALWAYS_INLINE void Ui::line(Point a, Point b, float width, Color color) {
 }
 
 // RAII for successful and rejected scopes alike. Nonmovable to keep nesting local.
+class MaterialScope final {
+  public:
+    MaterialScope(Ui& ui, uint16_t slot) : ui_(ui), previous_(ui.active_material()) {
+        ui_.use_material(slot);
+    }
+    ~MaterialScope() { ui_.use_material(previous_); }
+    MaterialScope(const MaterialScope&) = delete;
+    MaterialScope& operator=(const MaterialScope&) = delete;
+
+  private:
+    Ui& ui_;
+    uint16_t previous_;
+};
+
 class Clip final {
   public:
     Clip(Ui& ui, Rect area) : ui_(ui) { ui_.push_clip(area); }

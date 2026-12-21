@@ -19,6 +19,7 @@ const live::Api table{
     [](void* p) { delete static_cast<Game*>(p); },
     [](void* p) -> Ui& { return game(p).app.ui; },
     []() -> std::span<const TexturePage> { return project::pages; },
+    []() { return project_shaders<project::App>(); },
     [](int w, int h, Insets edges, float scale) { return project::viewport(w, h, edges, scale); },
     [](void* p, Viewport v, bool measure) { return host::render(game(p).app, v, measure); },
     [](void* p, bool interrupted) { host::presented(game(p).app, interrupted); },

@@ -13,8 +13,14 @@ printf 'tap pack.open\nexpect page pack\n' | ./rift inspect --trace -
 
 These commands start a fresh deterministic model. No local service, login
 or game server is involved. `inspect` and `replay` work without SDL.
-`capture` uses an SDL software renderer with the same quads, textures and
-clips as the host. GPU screenshots are a separate check.
+`capture` and `record` default to SDL software rendering. Software draws the
+geometry without running fragment shaders. Use `--gpu` with either command
+for an offscreen GPU readback on a [supported backend](shaders.md).
+The snapshot includes a `materials` count when the frame uses shaders.
+
+```sh
+printf 'key f\nwait 640\n' | ./rift capture --gpu --project examples/moonwake --trace - out/wake.png
+```
 
 ## Read a snapshot
 

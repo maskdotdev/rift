@@ -211,7 +211,8 @@ bool replay(Probe& p, const char* path) {
 }
 int usage() {
     std::fputs(
-        "rift_probe [--size 1280x720] [--trace PATH|-] [--capture IMAGE.png | --fps N --report PATH]\n",
+        "rift_probe [--size 1280x720] [--trace PATH|-] [--renderer gpu] "
+        "[--capture IMAGE.png | --fps N --report PATH]\n",
         stderr);
     return 2;
 }
@@ -223,6 +224,7 @@ int main(int argc, char** argv) {
     const char* output = nullptr;
 #ifdef RIFT_WITH_SDL
     const char* report = nullptr;
+    bool gpu = false;
 #endif
     for (int i = 1; i < argc; i += 2) {
         if (i + 1 == argc) {
@@ -238,6 +240,11 @@ int main(int argc, char** argv) {
         } else if (flag == "--capture") {
             output = argv[i + 1];
 #ifdef RIFT_WITH_SDL
+        } else if (flag == "--renderer") {
+            if (Str(argv[i + 1]) != "gpu") {
+                return usage();
+            }
+            gpu = true;
         } else if (flag == "--report") {
             report = argv[i + 1];
         } else if (flag == "--fps") {
@@ -260,7 +267,7 @@ int main(int argc, char** argv) {
         }
 #endif
         p->canvas = std::make_unique<tools::Raster>();
-        if (!p->canvas->open(p->width, p->height, project::pages)) {
+        if (!p->canvas->open(p->width, p->height, project::pages, project_shaders<App>(), gpu)) {
             std::fprintf(stderr, "record: %s\n", SDL_GetError());
             return 1;
         }
@@ -272,7 +279,7 @@ int main(int argc, char** argv) {
     if (output) {
 #ifdef RIFT_WITH_SDL
         auto canvas = std::make_unique<tools::Raster>();
-        if (!canvas->open(p->width, p->height, project::pages) ||
+        if (!canvas->open(p->width, p->height, project::pages, project_shaders<App>(), gpu) ||
             !canvas->save(p->app.ui.view(), p->port.scale, output)) {
             std::fprintf(stderr, "capture: %s\n", SDL_GetError());
             return 1;

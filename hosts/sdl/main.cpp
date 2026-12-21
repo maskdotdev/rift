@@ -84,7 +84,7 @@ bool Runtime::load() {
 #if defined(RIFT_LIVE)
     return game.textures(textures, renderer);
 #elif defined(__ANDROID__) || defined(__EMSCRIPTEN__)
-    return textures.load(renderer, "assets/", game.pages());
+    return textures.load(renderer, "assets/", game.pages(), game.shaders());
 #else
     const auto* base = SDL_GetBasePath();
     if (!base) {
@@ -95,7 +95,7 @@ bool Runtime::load() {
     if (n < 0 || size_t(n) >= sizeof path) {
         return SDL_SetError("asset root too long");
     }
-    return textures.load(renderer, path, game.pages());
+    return textures.load(renderer, path, game.pages(), game.shaders());
 #endif
 }
 void Runtime::controllers() {
@@ -283,7 +283,7 @@ bool Runtime::iterate() {
     pages = sdl::draw_pages(game.client.app, renderer, pages);
 #endif
     if (!SDL_SetRenderDrawColor(renderer, 6, 18, 22, 255) || !SDL_RenderClear(renderer) ||
-        !painter.draw(renderer, frame, pages, port.scale)) {
+        !painter.draw(renderer, frame, pages, port.scale, &textures.shaders())) {
         return false;
     }
     if (snapshot) {
@@ -359,7 +359,11 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
     SDL_SetAppMetadata(RIFT_TITLE, RIFT_APP_VERSION, RIFT_APP_ID);
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+#ifndef __EMSCRIPTEN__
+    // Leave web builds on requestAnimationFrame. An explicit rate makes SDL
+    // use setTimeout, which can draw twice between refreshes and skip the next.
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
+#endif
     SDL_InitFlags systems = SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
 #ifdef RIFT_LIVE
     const bool headless = argc == 2 && std::strcmp(argv[1], "--headless") == 0;
@@ -403,7 +407,30 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
     if (rt->snapshot) {
         flags |= SDL_WINDOW_HIDDEN;
     }
-    if (!SDL_CreateWindowAndRenderer(RIFT_TITLE, 1280, 720, flags, &rt->window, &rt->renderer)) {
+    // Only shader projects request a particular backend. Browser and Android
+    // builds share SDL's GLES context. Headless replay stays on software.
+    if (!rt->game.shaders().empty()
+#ifdef RIFT_LIVE
+        && !headless
+#endif
+    ) {
+#ifdef RIFT_SDL_GLES
+        if (!SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES) ||
+            !SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3) ||
+            !SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0)) {
+            return error();
+        }
+        rt->window = SDL_CreateWindow(RIFT_TITLE, 1280, 720, flags | SDL_WINDOW_OPENGL);
+        if (!rt->window || !(rt->renderer = SDL_CreateRenderer(rt->window, "opengles2"))) {
+            return error();
+        }
+#else
+        rt->window = SDL_CreateWindow(RIFT_TITLE, 1280, 720, flags);
+        if (!rt->window || !(rt->renderer = SDL_CreateGPURenderer(nullptr, rt->window))) {
+            return error();
+        }
+#endif
+    } else if (!SDL_CreateWindowAndRenderer(RIFT_TITLE, 1280, 720, flags, &rt->window, &rt->renderer)) {
         return error();
     }
     SDL_SetRenderVSync(rt->renderer, 1);

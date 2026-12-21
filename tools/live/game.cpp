@@ -94,7 +94,7 @@ void Module::swap(Module& other) {
 bool Module::textures(sdl::Textures& target, SDL_Renderer* renderer) const {
     char path[80];
     std::snprintf(path, sizeof path, "rev-%u/assets/", generation_);
-    return target.load(renderer, Path(path).text, pages());
+    return target.load(renderer, Path(path).text, pages(), shaders());
 }
 
 bool Control::start(Module& game) {
@@ -133,12 +133,13 @@ bool Control::replace(Module& game, SDL_Renderer* renderer, sdl::Presenter& pain
     }
     sdl::Textures replacement;
     if (!next.textures(replacement, renderer)) {
-        failure_ = "texture";
+        failure_ = replacement.shader_error() ? "shader" : "texture";
         return false;
     }
     // Check actual geometry and page bindings on the back buffer before the
     // commit. The caller clears and paints the chosen game before presenting.
-    if (!painter.draw(renderer, next.ui().view(), replacement.pages(), v.scale) ||
+    if (!painter.draw(renderer, next.ui().view(), replacement.pages(), v.scale,
+                      &replacement.shaders()) ||
         !SDL_FlushRenderer(renderer)) {
         failure_ = "renderer";
         return false;
