@@ -28,7 +28,7 @@ fragment float4 rift_fragment(Vertex input [[stage_in]],
     const float2 uv = input.uv;
     const float4 tint = input.tint;
     const float2 pos = input.position.xy * data.frame.x;
-    const float2 texel = data.frame.yz;
+    const float2 texel = 1.0f / float2(page.get_width(), page.get_height());
     constant float4* param = data.values;
 )";
 static_assert(parameter_count == 8);

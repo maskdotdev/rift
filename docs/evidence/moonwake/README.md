@@ -1,5 +1,49 @@
 # Moonwake performance
 
+## Dock coverage and texture bindings
+
+With the controls visible, skipping hidden water and reflection work,
+drawing only the visible borders of the dock, and grouping the icons
+reduced median GPU time. Reading the bound texture's dimensions in the
+shader also lets different pages share the same material state. At 1080p,
+draws fell from 34 to 30 and uniform writes from 14 to 6 per frame. Both
+builds used one render pass and zero forced uniform flushes.
+
+| Layout on Mac | Prior GPU P50 / P95 / P99 ms | New GPU P50 / P95 / P99 ms | Paired P50 saving | Prior / new peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 720p | 0.796 / 0.838 / 1.072 | 0.730 / 0.773 / 1.056 | 8.4% | 120.2 / 118.5 |
+| 1080p | 0.712 / 1.640 / 1.796 | 0.648 / 1.477 / 1.557 | 8.9% | 118.4 / 119.7 |
+| 1440p | 1.210 / 2.003 / 2.827 | 1.096 / 1.852 / 2.523 | 9.4% | 119.2 / 118.4 |
+| Portrait | 0.909 / 2.034 / 2.236 | 0.792 / 1.856 / 1.958 | 13.0% | 118.7 / 119.4 |
+| Landscape | 1.062 / 1.794 / 2.465 | 0.879 / 1.467 / 2.063 | 16.9% | 118.5 / 120.1 |
+
+The prior build is `1d39258`. Both ran on an Apple M5 Pro with 48 GiB,
+macOS 26.7.2, arm64 Release, Apple Clang 21 and SDL 3.4.20. The same
+renderer and textures served two separate app and presenter instances.
+Each frame reversed which version drew first. Each side ran 60 warmup
+frames, then the [600-frame scene](../../../tests/shaders/bench.cpp)
+with five casts, three companion and aura changes, and a 60 Hz clock.
+The [Metal interval](#metal-command-buffers) includes a one-pixel copy
+and excludes CPU work, queue wait before GPU execution, compilation,
+presentation, VSync and scanout. Phone layouts run on the Mac.
+
+Times are medians of 12 trial percentiles. Savings are the median of
+the percentage differences within pairs. Compare only within a row.
+Host load varied enough for 720p to take longer than 1080p in this set.
+RSS is the highest peak from six separate single-build processes per
+layout. Each presenter uses 48 KiB less storage and shares a 24 KiB
+read-only index table. Process RSS did not consistently decrease.
+
+The [paired trials](coverage.csv) report GPU times in microseconds and
+counts summed across 600 measured frames. The full scene was faster
+in all 60 pairs and 30 repeat pairs. The control compares the prior
+build to itself. Ambient runs omit casts and switches. Unshaded runs
+retain geometry but bypass shader programs. With the dock hidden,
+the coverage check cost 0.8–1.0% at the median. All 1,440 test frames
+across 15 layouts matched pixel for pixel on Metal.
+
+## Original shader batching study
+
 In paired 1080p trials on an Apple M5 Pro, the median time for a fully
 shaded frame fell from **2.269 ms to 0.928 ms**. That is a 59%
 reduction including a synchronized readback. The same geometry with
@@ -83,8 +127,8 @@ hooks ship in Rift. Counts in the CSV are totals per trial.
 | landscape | Unshaded | 0.230 | 0.598 | 1.016 | 117.7 |
 
 The shaded scene went from **20 render passes to one**, 19 forced
-flushes to zero, and 24 uniform writes to 14 per frame. The cache reuses
-a binding only when the entire uniform block matches, including scale and
+flushes to zero, and 24 uniform writes to 14 per frame. That version of the cache reused
+a binding only when the entire uniform block matched, including scale and
 texel size. The 1080p median GPU interval fell by 77%. The command-buffer
 measurement excludes CPU submission, driver queueing before GPU start,
 presentation and scanout. Separate trials can have different clock speeds

@@ -37,6 +37,19 @@ void layouts(Game& game) {
                 CHECK(v.safe.contains(target.bounds.center()));
             }
         }
+        // The skipped region must stay strictly inside the opaque part of
+        // the dock, even with a safe area and a fractional display scale.
+        const auto dock = project::control_dock(v.safe);
+        const auto& water = view.materials[1].params;
+        const auto scale = water[1][0];
+        CHECK(water[0][3] * scale > dock.x + 12 && water[1][3] * scale > dock.y);
+        CHECK(water[7][2] * scale < dock.right() - 12 && water[7][3] * scale < dock.bottom());
+        CHECK(water[0][3] < water[7][2] && water[1][3] < water[7][3]);
+        for (size_t i : {4u, 5u}) {
+            const auto& reflected = view.materials[i].params;
+            CHECK(reflected[1][1] == water[0][3] && reflected[1][2] == water[1][3]);
+            CHECK(reflected[7][2] == water[7][2] && reflected[7][3] == water[7][3]);
+        }
         const auto& rig = view.materials.front().params;
         const auto& moon = rig[7];
         const float top = (moon[2] - moon[3] * .46f) * rig[1][0];
@@ -44,6 +57,14 @@ void layouts(Game& game) {
         if (v.safe.w < 480 && v.safe.h > v.safe.w) {
             CHECK(top >= v.safe.y + 60);
         }
+        CHECK(game.accelerator('H') && game.app.render(v) == Error::ok);
+        const auto hidden = game.app.ui.view();
+        CHECK(hidden.materials.size() == 6);
+        for (size_t i : {1u, 4u, 5u}) {
+            const auto& bounds = hidden.materials[i].params[7];
+            CHECK(bounds[2] == 0 && bounds[3] == 0);
+        }
+        CHECK(game.accelerator('H'));
     }
 }
 

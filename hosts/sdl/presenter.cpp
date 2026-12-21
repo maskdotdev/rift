@@ -1,3 +1,4 @@
+#include "quad_indices.hpp"
 #include "scissor.hpp"
 #include <rift/sdl.hpp>
 
@@ -71,15 +72,6 @@ void expand_chunk(SDL_Vertex* dst, const Quad* src, size_t count, float scale) {
     }
 }
 } // namespace
-Presenter::Presenter() {
-    for (size_t i = 0; i < chunk; ++i) {
-        const int start = int(i * 4);
-        const int order[]{0, 1, 2, 0, 2, 3};
-        for (size_t j = 0; j < 6; ++j) {
-            indices_[6 * i + j] = start + order[j];
-        }
-    }
-}
 bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* const> textures,
                      float scale, const Shaders* shaders) {
     stats_ = {};
@@ -122,7 +114,7 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
 #ifndef RIFT_SDL_DIRECT
     struct Restore {
         SDL_Renderer* renderer;
-        bool bound = false;
+        uint16_t bound = 0;
         ~Restore() {
             if (bound) {
                 SDL_SetGPURenderState(renderer, nullptr);
@@ -164,12 +156,12 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
         SDL_Texture* page = batch.page ? textures[batch.page - 1] : nullptr;
 #ifndef RIFT_SDL_DIRECT
         const Material* material = batch.material ? &view.materials[batch.material - 1] : nullptr;
-        if (!software && (material || restore.bound)) {
-            if (!shaders->bind(page, material, scale)) {
+        if (!software && batch.material != restore.bound) {
+            if (!shaders->bind(material, scale)) {
                 SDL_SetRenderClipRect(renderer, nullptr);
                 return false;
             }
-            restore.bound = material != nullptr;
+            restore.bound = batch.material;
         }
 #endif
         auto quads = view.quads.subspan(batch.first, total);
@@ -212,8 +204,11 @@ bool Presenter::draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* c
             } else
 #endif
             {
-                submitted = SDL_RenderGeometry(renderer, texture, vertices_.data(), int(count * 4),
-                                               indices_.data(), int(count * 6));
+                constexpr int stride = sizeof(SDL_Vertex);
+                const auto& v = vertices_.front();
+                submitted = SDL_RenderGeometryRaw(
+                    renderer, texture, &v.position.x, stride, &v.color, stride, &v.tex_coord.x, stride,
+                    int(count * 4), quad_indices.data(), int(count * 6), sizeof(uint16_t));
             }
             if (!submitted) {
                 SDL_SetRenderClipRect(renderer, nullptr);

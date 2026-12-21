@@ -1,6 +1,7 @@
 #pragma once
 // iOS Simulator exposes a Metal device below SDL_GPU's required GPU family.
 // The SDL Metal renderer can still lend us its encoder and texture storage.
+#include "quad_indices.hpp"
 #include "scissor.hpp"
 #include "shader_metal.hpp"
 #import <CoreVideo/CoreVideo.h>
@@ -116,13 +117,9 @@ struct Shaders::Data {
         if (!device) {
             return SDL_SetError("Rift: use the Metal renderer on iOS Simulator");
         }
-        uint16_t order[block * 6]{};
-        for (size_t i = 0; i < block * 6; ++i) {
-            constexpr uint16_t quad[]{0, 1, 2, 0, 2, 3};
-            order[i] = uint16_t(4 * (i / 6) + quad[i % 6]);
-        }
-        indices = [device newBufferWithBytes:order
-                                      length:sizeof order
+        static_assert(block <= Presenter::chunk);
+        indices = [device newBufferWithBytes:quad_indices.data()
+                                      length:block * 6 * sizeof(uint16_t)
                                      options:MTLResourceStorageModeShared];
         auto* filter = [MTLSamplerDescriptor new];
         for (int i = 0; i < 2; ++i) {
@@ -194,6 +191,7 @@ bool Shaders::submit(std::span<const Batch> batches, std::span<const Material> m
     [encoder setViewport:MTLViewport{0, 0, double(w), double(h), 0, 1}];
     [encoder setVertexBytes:screen length:sizeof screen atIndex:1];
     const SDL_Rect bounds{0, 0, w, h};
+    uint16_t slot = 0, shader = 0;
     for (const auto& batch : batches) {
         const auto count = std::min<size_t>(batch.count, vertices.size() / 4);
         auto part = vertices.first(count * 4);
@@ -209,13 +207,18 @@ bool Shaders::submit(std::span<const Batch> batches, std::span<const Material> m
         if (!SDL_GetTextureScaleMode(texture, &mode)) {
             return false;
         }
-        const Uniforms uniforms{{1 / scale, 1 / float(texture->w), 1 / float(texture->h), 0},
-                                material.params};
         [encoder setScissorRect:MTLScissorRect{size_t(r.x), size_t(r.y), size_t(r.w), size_t(r.h)}];
-        [encoder setRenderPipelineState:data_->programs[material.shader - 1]];
+        if (shader != material.shader) {
+            shader = material.shader;
+            [encoder setRenderPipelineState:data_->programs[shader - 1]];
+        }
         [encoder setFragmentSamplerState:data_->samplers[mode == SDL_SCALEMODE_LINEAR] atIndex:0];
         [encoder setFragmentTexture:page_texture(texture) atIndex:0];
-        [encoder setFragmentBytes:&uniforms length:sizeof uniforms atIndex:0];
+        if (slot != batch.material) {
+            slot = batch.material;
+            const Uniforms uniforms{{1 / scale, 0, 0, 0}, material.params};
+            [encoder setFragmentBytes:&uniforms length:sizeof uniforms atIndex:0];
+        }
         while (!part.empty()) {
             const auto slice = part.first(std::min(block * 4, part.size()));
             [encoder setVertexBytes:slice.data() length:slice.size_bytes() atIndex:0];

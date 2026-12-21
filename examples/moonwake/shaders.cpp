@@ -77,6 +77,9 @@ constexpr std::string_view lake = R"(
     vec4 lamp = param[2];
     vec4 orb = param[3];
     vec2 p = pos/world.x;
+    // Skip wave noise, refraction and lighting under the opaque controls.
+    if (p.x > clockInfo.w && p.y > world.w &&
+        p.x < param[7].z && p.y < param[7].w) return vec4(0.0);
     if (clockInfo.z < 0.5) {
         vec4 ink = readPage(uv);
         vec3 light = radiance(p,lamp,orb,param[4],param[5]);
@@ -122,6 +125,9 @@ constexpr std::string_view spirit = R"(
     vec2 q = uv;
     float sheen = 1.0;
     if (style.y > 0.5) {
+        // The same dock bounds apply to reflected copies.
+        if (p.x > param[1].y && p.y > param[1].z &&
+            p.x < style.z && p.y < style.w) return vec4(0.0);
         vec4 wave = waves(p,t,param[3],param[6]);
         q += wave.xy*vec2(0.004,0.006);
         if (min(q.x,q.y) < 0.0 || max(q.x,q.y) > 1.0) return vec4(0.0);

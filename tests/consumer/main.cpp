@@ -5,6 +5,7 @@
 #include <rift/agent.hpp>
 #include <rift/collection.hpp>
 #include <rift/panel.hpp>
+#include <rift/shader_fx.hpp>
 #include <rift/shortcuts.hpp>
 #include <rift/widgets.hpp>
 
@@ -40,5 +41,16 @@ int main() {
     if (!panel.load(card, {.fields = 1, .required = 1})) return 5;
     const auto layout = panel.layout(port.safe, 0, 0, [](panel::Item, float) { return 28.f; });
     if (!layout || layout->size() != 1 || (*layout)[0].box.w != port.safe.w) return 6;
+    using Effects = shader_fx::Library<shader_fx::Flash, shader_fx::Water>;
+    static_assert(Effects::programs.size() == 2);
+    const auto painted = compose(*ui, port, 1, {}, [&] {
+        Effects::bind(*ui, shader_fx::Water{.time_ms = 125});
+        MaterialScope wave(*ui, 1);
+        ui->image(port.safe, {1});
+    });
+    if (painted != Error::ok || ui->view().materials.size() != 1 ||
+        ui->view().materials.front().shader != 2) {
+        return 7;
+    }
     std::puts(memory.data());
 }

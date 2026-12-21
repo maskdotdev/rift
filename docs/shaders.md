@@ -6,6 +6,11 @@ that follows the opaque pixels of a sprite. [Moonwake](../examples/moonwake/READ
 uses three programs for all three effects. The normal text and button batches
 can share the same display list.
 
+For ready-made effects, start with the [shader effects library](shader-fx.md).
+[Prism](../examples/prism/README.md) includes all of its artwork. Run
+`./rift play --project examples/prism` to try lighting, water and six sprite
+effects, or study how it binds only the materials used in each frame.
+
 To try Moonwake, first [import its local Fractara artwork](../examples/moonwake/README.md).
 The shader API and its core tests have no game asset dependencies.
 
@@ -91,6 +96,12 @@ current render target are outside this contract.
   program and game state in place. Start a shader project with a nonempty
   program table so the window opens on the appropriate renderer. Restart
   `rift dev` when adding the first shader to an ordinary project.
+- The SDL GPU backend caches pipelines by shader address. Rift reuses
+  identical fragment sources on the same renderer and keeps each compiled
+  variant alive until that renderer is destroyed. Releasing a shader set
+  frees its bindings. Animate parameters instead of generating new source
+  strings. Restart the preview to reclaim all variants after a long series
+  of distinct shader edits.
 - A custom SDL host can call `sdl::Shaders::load(renderer, programs)` and pass
   `&shaders` as the last argument of `Presenter::draw`. Use RGBA,
   straight-alpha textures owned by the same renderer. The supplied
@@ -118,8 +129,9 @@ Vulkan compiler. Use a shaderc-enabled native build for that path. Direct3D
 shader compilation is unsupported.
 
 The native GPU renderer keeps eight sets of uniform values per program.
-It reuses a set only when the parameters, scale and texel size match
-exactly. When all slots are occupied, SDL submits any pending draws that
+The shader reads the page dimensions from the bound texture. Pages of
+different sizes can share a uniform set when their parameters and display
+scale match exactly. When all slots are occupied, SDL submits pending draws that
 still need a slot before Rift overwrites it. The limit controls reuse and
 does not reduce the 32 materials available in a frame.
 

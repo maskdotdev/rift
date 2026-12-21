@@ -1,4 +1,5 @@
 #pragma once
+#include "quad_indices.hpp"
 #include "scissor.hpp"
 #include <GLES3/gl3.h>
 #include <algorithm>
@@ -28,10 +29,13 @@ in vec2 uv;
 in vec4 tint;
 in vec2 pos;
 uniform sampler2D page;
-uniform vec2 texel;
 uniform vec4 param[8];
 out vec4 result;
 #define readPage(point) texture(page, (point))
+)";
+constexpr std::string_view gles_main = R"(
+vec4 fragmentColor() {
+    vec2 texel = vec2(1.0) / vec2(textureSize(page, 0));
 )";
 static_assert(parameter_count == 8);
 
@@ -68,7 +72,9 @@ struct Shaders::Data {
     bool accelerated = false;
     struct Program {
         GLuint name = 0;
-        GLint screen = -1, texel = -1, params = -1;
+        int width = 0, height = 0;
+        float scale = 0;
+        GLint screen = -1, params = -1;
     };
     std::array<Program, shader_limit> programs{};
     GLuint vao = 0, vbo = 0, ebo = 0;
@@ -103,7 +109,7 @@ struct Shaders::Data {
             auto& p = programs[i];
             p.name = glCreateProgram();
             std::string code(gles_header);
-            code.append(sources[i].helpers).append("\nvec4 fragmentColor(){\n");
+            code.append(sources[i].helpers).append(gles_main);
             code.append(sources[i].body).append("\n}\nvoid main(){ result = fragmentColor(); }\n");
             if (!p.name || !attach(p.name, GL_VERTEX_SHADER, gles_vertex) ||
                 !attach(p.name, GL_FRAGMENT_SHADER, code.c_str())) {
@@ -119,7 +125,6 @@ struct Shaders::Data {
                 return SDL_SetError("Rift: GLES link failed: %s", message);
             }
             p.screen = glGetUniformLocation(p.name, "screen");
-            p.texel = glGetUniformLocation(p.name, "texel");
             p.params = glGetUniformLocation(p.name, "param[0]");
         }
         glGenVertexArrays(1, &vao);
@@ -142,16 +147,7 @@ struct Shaders::Data {
         glBufferData(GL_ARRAY_BUFFER, Presenter::chunk * 4 * sizeof(SDL_Vertex), nullptr,
                      GL_STREAM_DRAW);
         // Every quad has the same winding. Upload one immutable index buffer.
-        static_assert(Presenter::chunk * 4 <= UINT16_MAX);
-        static constexpr auto indices = [] {
-            std::array<uint16_t, Presenter::chunk * 6> result{};
-            constexpr int order[]{0, 1, 2, 0, 2, 3};
-            for (size_t i = 0; i < result.size(); ++i) {
-                result[i] = uint16_t(i / 6 * 4 + size_t(order[i % 6]));
-            }
-            return result;
-        }();
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof indices, indices.data(), GL_STATIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof quad_indices, quad_indices.data(), GL_STATIC_DRAW);
         const auto input = [](GLuint index, int size, size_t offset) {
             glEnableVertexAttribArray(index);
             glVertexAttribPointer(index, size, GL_FLOAT, GL_FALSE, sizeof(SDL_Vertex),
@@ -211,16 +207,13 @@ bool Shaders::submit(std::span<const Batch> batches, std::span<const Material> m
 
     Rect clip{};
     uint16_t shader = 0, slot = 0;
+    GLuint sampler = 0;
+    SDL_Texture* bound = nullptr;
     bool ok = true;
     for (const auto& batch : batches) {
         const auto& material = materials[batch.material - 1];
-        const auto& p = data_->programs[material.shader - 1];
+        auto& p = data_->programs[material.shader - 1];
         auto* texture = textures[batch.page - 1];
-        SDL_ScaleMode mode{};
-        if (!SDL_GetTextureScaleMode(texture, &mode)) {
-            ok = false;
-            break;
-        }
         if (clip != batch.clip) {
             clip = batch.clip;
             const auto rect = scissor(clip, scale);
@@ -229,17 +222,33 @@ bool Shaders::submit(std::span<const Batch> batches, std::span<const Material> m
         if (shader != material.shader) {
             shader = material.shader;
             glUseProgram(p.name);
-            glUniform3f(p.screen, 2.f / float(w), -2.f / float(h), 1 / scale);
+            // Only Rift writes the uniforms of these private programs.
+            if (p.width != w || p.height != h || p.scale != scale) {
+                glUniform3f(p.screen, 2.f / float(w), -2.f / float(h), 1 / scale);
+                p.width = w;
+                p.height = h;
+                p.scale = scale;
+            }
         }
         if (slot != batch.material && p.params >= 0) {
             glUniform4fv(p.params, parameter_count, material.params.front().data());
         }
         slot = batch.material;
-        if (p.texel >= 0) {
-            glUniform2f(p.texel, 1 / float(texture->w), 1 / float(texture->h));
+        // Context-wide bindings only belong to Rift within this submission.
+        if (bound != texture) {
+            SDL_ScaleMode mode{};
+            if (!SDL_GetTextureScaleMode(texture, &mode)) {
+                ok = false;
+                break;
+            }
+            glBindTexture(GL_TEXTURE_2D, page_name(texture));
+            bound = texture;
+            const auto next = data_->samplers[mode == SDL_SCALEMODE_LINEAR ? 1 : 0];
+            if (sampler != next) {
+                glBindSampler(0, next);
+                sampler = next;
+            }
         }
-        glBindTexture(GL_TEXTURE_2D, page_name(texture));
-        glBindSampler(0, data_->samplers[mode == SDL_SCALEMODE_LINEAR ? 1 : 0]);
         // A batch larger than the stream is always submitted alone, one chunk at a time.
         const size_t count = std::min<size_t>(batch.count, quads);
         glDrawElements(GL_TRIANGLES, GLsizei(count * 6), GL_UNSIGNED_SHORT,
