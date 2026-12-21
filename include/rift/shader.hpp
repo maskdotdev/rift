@@ -7,6 +7,8 @@
 #include <string_view>
 
 namespace rift {
+// Programs in a host table, material slots in one frame and vec4s per material.
+// See docs/api.md#shader-materials.
 inline constexpr size_t shader_limit = 16;
 inline constexpr size_t material_limit = 32;
 inline constexpr size_t parameter_count = 8;
@@ -40,6 +42,7 @@ struct FragmentShader {
     std::string_view helpers{};
 };
 
+// App::shaders when the project declares it, otherwise an empty table.
 template <class App> constexpr std::span<const FragmentShader> project_shaders() {
     if constexpr (requires { App::shaders; }) {
         return App::shaders;

@@ -29,7 +29,9 @@ class Rig {
     [[nodiscard]] bool valid() const { return valid_; }
     // Depth affects scenery. Actors can instead receive only local light.
     Shade sample(Point at, Color base = {}, bool scenery = true) const;
+    // Draws each light's falloff image as a pool on the ground.
     void pools(Ui& ui, Image falloff) const;
+    // Draws source with the shade sampled at feet.
     void image(Ui& ui, Rect box, Image source, Point feet, Color base = {}, bool scenery = true) const;
 
   private:

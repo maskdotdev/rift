@@ -1,7 +1,11 @@
 #pragma once
 #include <rift/text.hpp>
 
+// Stock painters built only from public Ui and text calls. Replace them with
+// your own art at any time. See docs/api.md#stock-widgets.
 namespace rift::widgets {
+// Colors and label size for button(). Fill priority is pressed, hover,
+// selected, then surface. Focus, hover and selection use the focus rim.
 struct ButtonStyle {
     Color surface = rgb(0x152932), border = rgb(0x467276), text = rgb(0xdef2ef);
     Color selected = rgb(0x1b5356), hover = rgb(0x265259), pressed = rgb(0x0e353a);
@@ -9,6 +13,8 @@ struct ButtonStyle {
     float size = 18;
 };
 
+// Registers the control, then paints it. Returns the control's State from the
+// last published frame. Paints nothing after a frame error or when clipped out.
 inline State button(Ui& ui, const Font& font, Rect r, std::string_view id, std::string_view title,
                     const ButtonStyle& style = {}, bool enabled = true, bool selected = false,
                     Role role = Role::button) {
@@ -28,11 +34,14 @@ inline State button(Ui& ui, const Font& font, Rect r, std::string_view id, std::
     return state;
 }
 
+// The fill shades from high at the top to low at the bottom. Both default to white.
 struct MeterStyle {
     Color high, low;
     Color bed = rgb(0x090f14, 245), border = rgb(0x928065), shine = rgb(0xfffdd6, 130);
 };
 
+// A horizontal gauge filled to current / maximum. An invalid r, or a current
+// outside 0 to a finite, positive maximum, rejects the frame with Error::layout.
 inline void meter(Ui& ui, Rect r, float current, float maximum, MeterStyle style) {
     if (!valid(r) || !(maximum > 0 && std::isfinite(maximum) && current >= 0 && current <= maximum)) {
         return ui.reject(Error::layout);

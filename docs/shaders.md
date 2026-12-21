@@ -14,6 +14,7 @@ The shader API and its core tests have no game asset dependencies.
 Declare a static program table on the project’s `App`. The example below
 fades an image toward a tint while preserving its alpha.
 
+<!-- snippet: shaders -->
 ```cpp
 inline static constexpr std::array shaders{
     rift::FragmentShader{R"(
@@ -28,6 +29,7 @@ Inside the frame's paint callback, supply the parameters and select the
 material for the drawing operations it should affect. Here `art` is a
 `rift::Image` on a nonzero page and `area` is its destination.
 
+<!-- snippet: materials -->
 ```cpp
 rift::Material blue{1};
 blue.params[0] = {0.08f, 0.65f, 1.0f, 0.45f};

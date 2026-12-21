@@ -40,6 +40,7 @@ template <class App>
     return bool(action);
 }
 
+// Activates the control bound to key. See docs/api.md#shortcuts-and-activation.
 template <class App>
 [[nodiscard]] bool route_shortcut(App& app, Shortcut key, const Shortcuts& bindings,
                                   ContactPolicy contact = ContactPolicy::keep) {

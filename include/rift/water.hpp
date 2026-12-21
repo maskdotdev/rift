@@ -31,6 +31,7 @@ struct Brushes {
     // Optional cutouts. A zero page omits the rock or uses a cross of streaks.
     Image stone{}, spark{};
 };
+// Still draws nothing. Low doubles the spacing and skips decoration.
 enum class Detail : uint8_t { still, low, full };
 // Optional work-time feedback. Sample only measured work, never the interval
 // between frames (which includes sleep, display changes and intentional caps).
@@ -76,6 +77,7 @@ struct Surface {
     Detail detail = Detail::full;
     bool night = false;
 };
+// Sites visited, quads drawn, and whether the budget coarsened or stopped the pass.
 struct Stats {
     uint32_t probes = 0, quads = 0;
     bool limited = false;
@@ -88,6 +90,7 @@ Stats paint(Ui& ui, Field field, Brushes brushes, Surface surface);
 // Paint before the actor and its health bar. Dry actors emit nothing.
 void reflect(Ui& ui, Field field, Rect body, Image image, uint64_t time_ms,
              Color tint = rgb(0xb5eaff, 136), bool flip_x = false);
+// A dark glow and a pulsing ripple at the feet, at most width wide, inside clearance.
 void waterline(Ui& ui, Field field, Brushes brushes, Point feet, float width, uint64_t time_ms);
 
 // Feed actual movement in world units, not projected camera positions.

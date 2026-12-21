@@ -97,6 +97,7 @@ For a hit shared by many targets, generate the common shape once. Each call
 below changes only the foreground. Draw each result before requesting the
 next one. Keep separate buffers for concurrent readers.
 
+<!-- snippet: combat -->
 ```cpp
 std::array<fx::Mark, combat::compact_marks> scratch;
 auto cue = combat::contact(combat::Kind::block, 32, 41);

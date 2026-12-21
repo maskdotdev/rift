@@ -3,6 +3,8 @@
 
 namespace rift {
 inline constexpr size_t sprite_limit = 4096;
+// ground_y is the depth key, from -524288 up to but excluding 524288.
+// See docs/api.md#world-sprites.
 struct Sprite {
     Rect destination;
     Image image;
@@ -30,8 +32,11 @@ class Scene final {
         any_transformed_ = false;
         any_material_ = false;
     }
+    // Keeps the first error and ignores later sprites until reset().
     inline void add(Sprite sprite);
     inline void add(Sprite sprite, Pose pose);
+    // Sorts and draws in the active clip, or rejects the frame with a stored error.
+    // It does not clear the scene.
     void paint(Ui& ui);
     Error error() const { return error_; }
     size_t size() const { return count_; }

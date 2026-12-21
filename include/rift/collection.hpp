@@ -42,11 +42,14 @@ namespace rift {
     return {};
 }
 
+// An absolute index, its row counted from the first visible row, and its box.
 struct GridCell {
     uint32_t index, visible_row; // Absolute item, row relative to the visible range.
     Rect box;
 };
 
+// Clips to the viewport and paints each visible cell until a frame error.
+// An unusable grid rejects the frame with Error::layout.
 template <class Paint> void visible_cells(Ui& ui, const Grid& grid, Paint&& paint) {
     if (!grid.usable()) {
         return ui.reject(Error::layout);

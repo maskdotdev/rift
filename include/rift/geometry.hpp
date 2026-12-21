@@ -19,6 +19,8 @@ struct Insets {
     float left = 0, top = 0, right = 0, bottom = 0;
 };
 
+// Logical units. Half open: contains its left and top edges, not its right
+// and bottom edges. inset() stops width and height at zero.
 struct Rect {
     float x = 0, y = 0, w = 0, h = 0;
     constexpr float right() const { return x + w; }
@@ -38,6 +40,7 @@ struct Rect {
     constexpr Rect shifted(float dx, float dy) const { return {x + dx, y + dy, w, h}; }
 };
 
+// Finite and within coordinate_limit. Sizes must also be nonnegative. NaN fails.
 inline bool valid(Point p) {
     return (int(std::abs(p.x) <= coordinate_limit) & int(std::abs(p.y) <= coordinate_limit)) != 0;
 }
@@ -46,6 +49,7 @@ inline bool valid(Rect r) {
             int(r.w >= 0.f) & int(r.w <= coordinate_limit) & int(r.h >= 0.f) &
             int(r.h <= coordinate_limit)) != 0;
 }
+// The overlap of two rectangles, or a zero size when they are disjoint.
 inline constexpr Rect intersect(Rect a, Rect b) {
     const float x = a.x > b.x ? a.x : b.x;
     const float y = a.y > b.y ? a.y : b.y;
@@ -79,9 +83,12 @@ inline constexpr size_t track_limit = 64;
 [[nodiscard]] bool split(Rect area, Axis axis, float gap, std::span<const Track> tracks,
                          std::span<Rect> output);
 
+// Cell indices from first up to end.
 struct Range {
     uint32_t first, end; // Exclusive end.
 };
+// A virtual list or table of count cells scrolled vertically by offset. Only
+// usable() grids lay out cells. See docs/api.md#grid.
 struct Grid {
     Rect viewport{};
     uint32_t count = 0, columns = 0;

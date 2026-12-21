@@ -10,6 +10,9 @@ struct Glyph {
     uint16_t x, y, width, height;
     int16_t left, top, advance;
 };
+// A bitmap font on one atlas page. A table that fails validation leaves an
+// empty font that converts to false. Missing scalars draw as '?'.
+// See docs/api.md#fonts-and-text.
 class Font final {
   public:
     Font() = default;
@@ -43,6 +46,8 @@ class Font final {
 };
 
 enum class Align { start, center, end };
+// Size and tracking are logical units. Size is above 0 and at most 1024,
+// tracking 0 to 1024. Align places a line within its box width.
 struct Type {
     float size;
     Color color;
@@ -50,11 +55,13 @@ struct Type {
     float tracking = 0;
 };
 
+// A failed measurement reports its error with zero width and scalars.
 struct Metrics {
     Error error;
     float width;
     uint32_t scalars;
 };
+// Validates and measures one line of at most 2048 bytes without drawing.
 [[nodiscard]] Metrics measure(const Font& font, std::string_view text, Type type);
 // One UTF-8 line. Fit whole scalars and an ellipsis within the advance width.
 // Use a parent Clip for strict ink bounds, including overhanging italics.
@@ -72,6 +79,7 @@ struct ParagraphMetrics {
 };
 [[nodiscard]] ParagraphMetrics measure_paragraph(const Font& font, std::string_view text, Rect box,
                                                  Type type, float line_height);
+// Draws inside a Clip of box and rejects the frame with any layout error.
 [[nodiscard]] ParagraphMetrics paragraph(Ui& ui, const Font& font, std::string_view text, Rect box,
                                          Type type, float line_height);
 } // namespace rift

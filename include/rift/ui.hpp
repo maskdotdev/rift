@@ -20,6 +20,8 @@
 
 namespace rift {
 
+// Fixed capacities of one frame. Exceeding one rejects the frame instead of
+// publishing partial output. See docs/api.md#limits.
 inline constexpr size_t quad_limit = 12'288;
 inline constexpr size_t batch_limit = 1024;
 inline constexpr size_t control_limit = 512;
@@ -29,6 +31,8 @@ inline constexpr size_t name_limit = 47;
 inline constexpr size_t label_limit = 127;
 inline constexpr size_t text_limit = 2048;
 
+// The first failure in a frame. describe() returns the enumerator name, or
+// "unknown" out of range. See docs/api.md#error-codes.
 enum class Error : uint8_t {
     ok,
     phase,
@@ -53,6 +57,7 @@ enum class Error : uint8_t {
 };
 const char* describe(Error code);
 
+// Eight bits per channel. The default is opaque white.
 struct Color {
     uint8_t r = 255, g = 255, b = 255, a = 255;
     constexpr bool operator==(const Color&) const = default;
@@ -77,11 +82,13 @@ struct Pose {
     }
     bool identity() const { return radians == 0 && !flip_x && !flip_y; }
 };
+// top tints the first two corners and bottom the last two.
 struct Quad {
     std::array<Point, 4> xy; // Positions in UV corner order (TL, TR, BR, BL). Mirrors reverse winding.
     Rect uv;
     Color top, bottom;
 };
+// Consecutive quads that share a logical scissor clip, page and material.
 struct Batch {
     Rect clip;
     uint32_t first, count;
@@ -89,6 +96,7 @@ struct Batch {
     uint16_t material = 0; // Zero selects the ordinary texture and tint path.
 };
 
+// A control ID stored inline and padded with NUL. Empty converts to false.
 struct Name {
     std::array<char, name_limit + 1> data{};
     std::string_view view() const {
@@ -98,8 +106,10 @@ struct Name {
     explicit operator bool() const { return data[0] != 0; }
     bool operator==(const Name&) const = default;
 };
+// The purpose a control reports to agents and snapshots.
 enum class Role : uint8_t { button, tab, item, target, toggle };
 const char* describe(Role role);
+// bounds is the registered area cut to the clip that was active.
 struct Control {
     Name name;
     std::array<char, label_limit + 1> label{};
@@ -107,9 +117,11 @@ struct Control {
     Role role;
     bool enabled, selected;
 };
+// Interaction state from the last published frame.
 struct State {
     bool hot, focused, pressed;
 };
+// A published display list and its controls in declaration order.
 struct View {
     Rect bounds;
     std::span<const Quad> quads;
@@ -120,6 +132,7 @@ struct View {
     Image white{}; // Opaque white sample used for solid geometry in this frame.
     std::span<const Material> materials{};
     const Control* find(std::string_view name) const;
+    // The topmost control containing p. A disabled one still blocks the hit.
     const Control* hit(Point p) const;
     // A semantic or controller action must be reachable at the clipped center.
     bool actionable(const Control& c) const {
@@ -147,6 +160,7 @@ struct View {
 // Quiet focus restores a semantic target without showing a navigation ring.
 enum class FocusMode : uint8_t { navigation, quiet };
 
+// Pointer, navigation and wheel input. Only Ui::scroll reads wheel events.
 enum class EventKind : uint8_t {
     move,
     down,
@@ -168,6 +182,7 @@ struct Event {
     uint64_t touch_device = 0; // Zero for a hovering pointer.
     float wheel_lines = 0;     // Positive moves toward later rows.
 };
+// The control a dispatch activated. Empty converts to false.
 struct Intent {
     Name target{};
     explicit operator bool() const { return bool(target); }
@@ -183,13 +198,19 @@ class Ui final {
     Ui(const Ui&) = delete;
     Ui& operator=(const Ui&) = delete;
 
+    // Starts recording a candidate frame. Call finish() even when begin fails.
+    // See docs/api.md#ui-frames.
     [[nodiscard]] Error begin(Rect bounds, uint16_t pages = 0, Image white = {});
+    // Publishes the candidate only when every call succeeded. Otherwise the
+    // previous view stays published and the error is returned.
     [[nodiscard]] Error finish();
+    // Keeps the first error, cancels the gesture and turns later drawing into no-ops.
     RIFT_COLD void reject(Error error);
     Error error() const { return error_; }
     View view() const;
     bool recording() const { return recording_; }
     Rect clip() const { return recording_ ? active_clip_ : banks_[front_].bounds; }
+    // Intersects with the active clip. Prefer the Clip scope below.
     void push_clip(Rect area);
     void pop_clip();
     // Install once per frame. Slots are one-based, zero restores regular drawing.
@@ -199,7 +220,9 @@ class Ui final {
 
     RIFT_ALWAYS_INLINE void fill(Rect area, Color color);
     RIFT_ALWAYS_INLINE void gradient(Rect area, Color top, Color bottom);
+    // Edges are drawn inside area. A wide stroke fills it.
     void stroke(Rect area, float width, Color color);
+    // One quad with butt ends. Zero width or length draws nothing.
     RIFT_ALWAYS_INLINE void line(Point a, Point b, float width, Color color);
     // Compound painters can validate the original atlas region before culling
     // or subdividing it. Fails the current transaction without emitting a quad.
@@ -207,8 +230,11 @@ class Ui final {
     RIFT_ALWAYS_INLINE void image(Rect area, Image source, Color tint = {});
     // Colors belong to the top and bottom texture edges, even when mirrored.
     RIFT_ALWAYS_INLINE void image(Rect area, Image source, Color top, Color bottom);
+    // Corners in texture order: top left, top right, bottom right, bottom left.
     void image_quad(std::array<Point, 4> corners, Image source, Color top, Color bottom);
+    // A mirrored or rotated image. An identity pose draws a plain image.
     void sprite(Rect area, Image source, Pose pose, Color tint = {});
+    // An untextured quad. top tints points 0 and 1.
     RIFT_ALWAYS_INLINE void polygon(std::array<Point, 4> points, Color top, Color bottom);
     // inset_dst is in logical units, inset_uv is relative to the whole texture.
     void nine_slice(Rect area, Image source, Insets inset_dst, Insets inset_uv, Color tint = {});
@@ -219,8 +245,11 @@ class Ui final {
                   bool enabled = true, bool selected = false);
     // Offer active grids the event before dispatch(). Stop on true and repaint.
     [[nodiscard]] bool scroll(Grid& grid, Event event);
+    // Routes one event against the published view. See docs/api.md#events-and-focus.
     [[nodiscard]] Intent dispatch(Event event);
+    // Focuses a published, actionable control between frames.
     bool focus(std::string_view name, FocusMode mode = FocusMode::navigation);
+    // Drops capture, hover, any drag and the active contact.
     void cancel();
     Name focused() const { return focus_; }
     Name captured() const { return capture_; }
@@ -466,6 +495,7 @@ class MaterialScope final {
     uint16_t previous_;
 };
 
+// Pushes a clip for its lifetime and pops it on scope exit.
 class Clip final {
   public:
     Clip(Ui& ui, Rect area) : ui_(ui) { ui_.push_clip(area); }

@@ -7,6 +7,8 @@ namespace rift {
 // Set nearest on a pixel-art atlas whose texels should stay distinct.
 enum class TextureFilter : uint8_t { linear, nearest };
 
+// One atlas page, relative to the project's assets/. Page n in an Image is
+// entry n - 1 of project::pages. Sizes are pixels and must match the PNG.
 struct TexturePage {
     const char* filename;
     int width, height;
@@ -29,6 +31,7 @@ enum class Shortcut : uint8_t {
     slot0
 };
 
+// Maps '1' to '9' to slot1 to slot9 and '0' to slot0. False for other codes.
 [[nodiscard]] constexpr bool digit_shortcut(uint32_t code, Shortcut& out) {
     if (code < '0' || code > '9') {
         return false;
@@ -37,6 +40,7 @@ enum class Shortcut : uint8_t {
     return true;
 }
 
+// The number of digit slots.
 inline constexpr size_t shortcut_digits = size_t(Shortcut::slot0) - size_t(Shortcut::slot1) + 1;
 
 // Character accelerators never alias the ordinal shortcuts used to index slots.
@@ -88,6 +92,8 @@ template <class Paint>
 template <class App> class Client final {
   public:
     App app;
+    // Offers the event to app.intercept() first, then dispatches it and calls
+    // app.intent() on activation. True when either consumed the event.
     [[nodiscard]] bool input(Event event) {
         if constexpr (requires { app.intercept(event); }) {
             if (!app.ui.recording() && app.ui.error() == Error::ok && app.intercept(event)) {
@@ -100,6 +106,7 @@ template <class App> class Client final {
         }
         return bool(action);
     }
+    // False while recording, after an error or without app.shortcut().
     bool shortcut(Shortcut key) {
         if (app.ui.recording() || app.ui.error() != Error::ok) {
             return false;

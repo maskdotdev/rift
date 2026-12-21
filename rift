@@ -84,8 +84,12 @@ def args():
     live.add_argument("value", nargs="?")
     live.add_argument("rows", nargs="?", type=int, help="signed row count for wheel")
     bake = commands.add_parser("bake", help="rebuild an example atlas using SDL3 and FreeType")
-    bake.add_argument(
+    which = bake.add_mutually_exclusive_group()
+    which.add_argument(
         "--lab", action="store_true", help="bake the performance lab instead of the RPG"
+    )
+    which.add_argument(
+        "--docs", action="store_true", help="bake the showcase documentation reader"
     )
     check = project_command("check", "run tests and scenario replays")
     check.add_argument("--sanitize", action="store_true", help="ASan and UBSan in Debug")
@@ -199,9 +203,14 @@ def main():
     if command == "bake":
         root = build.native("tools", tools=True, target="rift_bake")
         argv = [build.program(root, "rift_bake")]
+        folder = "examples/ruins"
         if option.lab:
             argv.append("--lab")
-        build.run(argv, cwd=build.ROOT / ("examples/lab" if option.lab else "examples/ruins"))
+            folder = "examples/lab"
+        elif option.docs:
+            argv.append("--docs")
+            folder = "site/reader"
+        build.run(argv, cwd=build.ROOT / folder)
         return
     if command == "check":
         if option.live and (option.core or option.project):

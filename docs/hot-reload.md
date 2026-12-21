@@ -91,6 +91,7 @@ take down its process. This is a development tool for code you trust.
 Implement the three hooks in the project app. Use a temporary value during
 restore. Validate it before assignment. See the [real model](../examples/ruins/state.cpp).
 
+<!-- snippet: reload -->
 ```cpp
 static constexpr uint32_t state_schema = 1;
 void save(rift::reload::Writer& out) const {

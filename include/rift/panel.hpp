@@ -16,6 +16,7 @@ struct Contract {
     std::uint16_t required = 0;            // Fields that must appear on the first page.
 };
 
+// A field, or a link when target names a page instead of field_target.
 struct Item {
     Byte id = 0, target = field_target;
     constexpr bool link() const { return target != field_target; }
@@ -25,6 +26,7 @@ struct Placement {
     Rect box;
 };
 
+// Up to max_cells placed items for one page. See docs/api.md#panel-programs.
 class Layout {
   public:
     std::size_t size() const { return count_; }

@@ -18,6 +18,7 @@ struct Snapshot {
     }
 };
 
+// Why a tap did or did not activate. See docs/api.md#agent-inspection.
 enum class Status : uint8_t { activated, busy, missing, disabled, occluded, rejected };
 struct Tap {
     Status status;

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07101c">
+  <title>@TITLE@</title>
+  <meta name="description" content="@DESCRIPTION@">
+  <link rel="icon" href="/@ASSETS@/icon.svg">
+  <link rel="stylesheet" href="/@ASSETS@/site.css">
+  <link rel="preload" href="/@ASSETS@/engine.wasm" as="fetch" crossorigin>
+  <link rel="preload" href="/@ASSETS@/docs/@KEY@.bin" as="fetch" crossorigin>
+  <link rel="preload" href="/@ASSETS@/reader.webp" as="image">
+  <link rel="modulepreload" href="/@ASSETS@/engine.mjs">
+  <link rel="modulepreload" href="/@ASSETS@/draw.mjs">
+  <link rel="license" href="/licenses.txt">
+  <script type="module" src="/@ASSETS@/site.mjs"></script>
+</head>
+<body>
+  <main>
+    <section id="intro" class="reader">
+      <header>
+        <a id="home" href="/">Rift</a>
+        <a id="lab" href="/#orbit">Performance lab</a>
+        <a id="github" href="https://github.com/maskdotdev/rift" rel="noopener noreferrer">GitHub</a>
+      </header>
+      <p id="status" role="status" hidden></p>
+      <nav aria-label="Documentation">
+@NAV@
+      </nav>
+      <article id="article">
+@ARTICLE@
+      </article>
+    </section>
+    <aside id="notice" role="status" hidden></aside>
+    <canvas aria-hidden="true" tabindex="-1"></canvas>
+    <section class="sr" id="accessible" hidden>
+      <p aria-live="polite" id="summary"></p>
+      <div id="controls"></div>
+    </section>
+  </main>
+</body>
+</html>

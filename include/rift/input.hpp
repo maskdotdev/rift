@@ -8,6 +8,7 @@ class Stick final {
   public:
     void reset() { *this = {}; }
     bool held() const { return direction_ != EventKind::cancel; }
+    // Writes at most one focus move to out. See docs/api.md#gamepad-sticks.
     [[nodiscard]] bool sample(int16_t x, int16_t y, uint64_t now_ms, Event& out);
 
   private:

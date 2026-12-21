@@ -1,0 +1,160 @@
+:root {
+    color-scheme: dark;
+    background: #07101c;
+    color: #f4f4ef;
+    font:
+        1.1rem/1.5 system-ui,
+        sans-serif;
+}
+body {
+    margin: 0;
+}
+main {
+    position: fixed;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+        env(safe-area-inset-left);
+}
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: 0;
+    touch-action: pinch-zoom;
+}
+#intro {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: #07101c;
+    padding: 8vw;
+    overflow: auto;
+}
+#intro:not([hidden]) {
+    display: grid;
+    align-content: center;
+}
+#intro h1 {
+    font: italic 900 clamp(4rem, 12vw, 10rem)/1 system-ui;
+    text-transform: uppercase;
+    margin: 0;
+}
+#intro p {
+    max-width: 34em;
+    margin-bottom: 0;
+}
+#status {
+    color: #a6bac9;
+}
+/* Documentation pages. Rift draws them; this is the same page as HTML for
+   assistive technology and for browsers without WebGL 2. */
+#intro.reader {
+    display: block;
+    padding: 1.5rem max(1rem, 4vw) 4rem;
+    line-height: 1.6;
+}
+#intro.reader.sr {
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.reader header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin-bottom: 1.5rem;
+}
+.reader header a {
+    margin: 0;
+}
+.reader nav {
+    margin-bottom: 2rem;
+}
+.reader nav h2 {
+    color: #a6bac9;
+    font-size: 0.9rem;
+    margin: 1rem 0 0.25rem;
+}
+.reader nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.reader nav .toc {
+    padding-left: 1rem;
+}
+.reader nav a {
+    margin: 0;
+}
+.reader [aria-current="page"] {
+    color: inherit;
+    font-weight: 700;
+}
+.reader article {
+    max-width: 46rem;
+}
+.reader article a {
+    margin: 0;
+    white-space: normal;
+}
+#intro.reader h1 {
+    font: 700 2.4rem/1.15 system-ui, sans-serif;
+    text-transform: none;
+    margin: 0 0 1rem;
+}
+#intro.reader p {
+    max-width: none;
+    margin-bottom: 1em;
+}
+.reader pre,
+.reader code {
+    font: 0.9em/1.5 ui-monospace, monospace;
+}
+.reader pre {
+    background: #0e1a2a;
+    border: 1px solid #1f3247;
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
+}
+.reader table {
+    border-collapse: collapse;
+    display: block;
+    overflow-x: auto;
+}
+.reader th,
+.reader td {
+    border: 1px solid #1f3247;
+    padding: 0.35rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+}
+.reader img {
+    max-width: 100%;
+    height: auto;
+}
+a {
+    color: #63efdb;
+    margin-right: 1em;
+    white-space: nowrap;
+}
+.sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    top: 0;
+}
+#notice {
+    position: absolute;
+    inset: 0;
+    width: fit-content;
+    height: fit-content;
+    margin: auto;
+    background: #07101c;
+    border: 1px solid #63efdb;
+    padding: 1em 2em;
+    text-align: center;
+}

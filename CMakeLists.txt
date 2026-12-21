@@ -101,6 +101,39 @@ if(RIFT_TESTS)
   rift_target(rift_host_tests)
   target_link_libraries(rift_host_tests PRIVATE rift)
   add_test(NAME host_timing COMMAND rift_host_tests)
+  # Broken links or anchors, C++ snippets that no longer compile and public API
+  # missing from docs/api.md fail here. The first test proves the checker
+  # rejects each fault before the second one trusts it with the real docs.
+  find_package(Python3 3.10 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND AND RIFT_ROOT)
+    set(rift_docs_cxx "${CMAKE_CXX_COMPILER}")
+    if(CMAKE_OSX_SYSROOT)
+      string(APPEND rift_docs_cxx " -isysroot ${CMAKE_OSX_SYSROOT}")
+    endif()
+    add_test(NAME docs_checker COMMAND Python3::Interpreter tests/docs.py
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(docs_checker PROPERTIES ENVIRONMENT "CXX=${rift_docs_cxx}")
+    add_test(NAME docs COMMAND Python3::Interpreter tools/docs.py check
+             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(docs PROPERTIES ENVIRONMENT "CXX=${rift_docs_cxx}" DEPENDS docs_checker)
+    # The showcase's documentation reader, headless, on the pages site/docs.py
+    # generates from docs/*.md. See site/reader/view.hpp.
+    file(GLOB rift_doc_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/*.md")
+    set(rift_doc_pages "${CMAKE_CURRENT_BINARY_DIR}/docs-pages")
+    add_custom_command(OUTPUT "${rift_doc_pages}/manifest.json"
+                       COMMAND "${CMAKE_COMMAND}" -E rm -rf "${rift_doc_pages}"
+                       COMMAND Python3::Interpreter site/docs.py pages --out "${rift_doc_pages}"
+                       DEPENDS ${rift_doc_sources} site/docs.py site/docs.html tools/docs.py
+                       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
+    add_custom_target(rift_doc_pages DEPENDS "${rift_doc_pages}/manifest.json")
+    add_executable(rift_reader_tests tests/reader.cpp tests/allocations.cpp site/reader/page.cpp
+                   site/reader/view.cpp)
+    rift_target(rift_reader_tests)
+    target_include_directories(rift_reader_tests PRIVATE site)
+    target_link_libraries(rift_reader_tests PRIVATE rift)
+    add_dependencies(rift_reader_tests rift_doc_pages)
+    add_test(NAME docs_reader COMMAND rift_reader_tests "${rift_doc_pages}")
+  endif()
 endif()
 
 if(RIFT_SDL OR RIFT_TOOLS)

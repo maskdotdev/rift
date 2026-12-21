@@ -60,6 +60,7 @@ start with a fresh build directory after changing checkouts.
 A button can be a stock widget or use all your own art. Stable ID, accessible
 name, bounds and enabled state drive physical input and semantic inspection.
 
+<!-- snippet: frame -->
 ```cpp
 const rift::Rect slot{v.safe.x + 20, v.safe.y + 20, 160, 50};
 const auto state = ui.control("pack.open", "Open inventory", slot);
@@ -85,6 +86,7 @@ Include `<rift/shortcuts.hpp>`. Make a map for each input layer and route
 against the one that is active. The number row is ordered 1 through 9, then 0.
 An empty mapping leaves focus and any held contact alone.
 
+<!-- snippet: app -->
 ```cpp
 bool App::shortcut(rift::Shortcut key) {
     static constexpr rift::Shortcuts play{.menu = "pack.open", .digits = {"strike", "heal"}};
@@ -119,6 +121,7 @@ Store the grid in the app. Keep the viewport and count in sync with the current
 screen and carry the offset between frames. Include `<rift/collection.hpp>`.
 Use a stable record ID in each control name so scrolling never changes identity.
 
+<!-- snippet: items -->
 ```cpp
 rift::visible_cells(ui, items_grid, [&](rift::GridCell cell) {
     const auto& item = items[cell.index];
@@ -135,6 +138,7 @@ scrollbar. Hide the track when `grid.max_offset() == 0`.
 
 Offer input only to active scroll regions, front to back.
 
+<!-- snippet: app -->
 ```cpp
 bool App::intercept(rift::Event event) {
     return pack_open && ui.scroll(items_grid, event);
@@ -167,6 +171,7 @@ within the destination rectangle. A bottom-center pivot keeps an actor's
 feet fixed as it leans. Positive angles are clockwise in screen coordinates.
 The sprite's layer and ground depth remain independent of its pose.
 
+<!-- snippet: sprites -->
 ```cpp
 rift::Sprite actor{bounds, texture, ground_y};
 scene.add(actor, {.radians = lean, .pivot = {0.5f, 1.f}, .flip_x = facing_left});

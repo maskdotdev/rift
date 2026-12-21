@@ -168,6 +168,14 @@ void header(Ui& ui, const Model& m, Layout l) {
         }
         focus(ui, state, tab.inset(4));
     }
+#ifdef RIFT_LAB_SITE
+    const Rect home{r.x - 16, y - 22, 128, 44};
+    const auto back = ui.control("site.home", "Back to Rift", home);
+    const auto pen_back = back.hot || back.pressed ? aqua : quiet;
+    ui.line({r.x - 7, y - 5}, {r.x - 12, y + .5f}, 1.8f, pen_back);
+    ui.line({r.x - 7, y + 5}, {r.x - 12, y - .5f}, 1.8f, pen_back);
+    focus(ui, back, home);
+#endif
     if (m.paused) {
         char at[24];
         char* p = put_u32(at, m.time_ms / 1000u);

@@ -37,6 +37,8 @@ Open the pack, edit `Oathkeeper` in [app.hpp](examples/ruins/app.hpp) and save.
 The item name should change immediately after compilation. Your equipment,
 selection and combat state stay put. Restore the original text to change it back.
 
+To make your own game, follow [Build your first game](docs/tutorial.md).
+
 ## Performance Lab
 
 ```sh

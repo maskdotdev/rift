@@ -63,6 +63,7 @@ For a cooldown, level-up or damage cue, use the smaller pulse path. Its
 Spellwell accents the active spell icon. The [installed consumer](../tests/pixel-fx/consumer/hud.cpp)
 builds an independent, actionable HUD control without SDL or project assets.
 
+<!-- snippet: pulse -->
 ```cpp
 #include <rift/fx/pulse.hpp>
 #include <rift/fx/draw.hpp>

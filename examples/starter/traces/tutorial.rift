@@ -1,0 +1,26 @@
+# docs/tutorial.md walks through this trace. Waystone opens at Grove with
+# Harbor selected, so Travel is ready.
+expect selected waypoint.1
+expect enabled travel
+tap waypoint.6
+expect selected waypoint.6
+tap travel
+# The journey takes 750 ms of model time. Nothing can be chosen on the way.
+expect disabled waypoint.1
+wait 749
+expect disabled waypoint.1
+wait 1
+expect enabled waypoint.1
+expect disabled travel
+# Travel is disabled on arrival, so focus falls back to the first
+# destination. The keyboard reaches the same controls as the pointer.
+expect focus waypoint.1
+key next
+expect focus waypoint.2
+key accept
+expect selected waypoint.2
+expect enabled travel
+# Rows below the fold exist only once they scroll into view.
+expect absent waypoint.9
+wheel waypoint.2 1
+expect visible waypoint.9

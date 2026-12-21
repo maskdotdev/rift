@@ -15,6 +15,7 @@ struct State {
     bool operator==(const State&) const = default;
 };
 
+// Appends words from count zero. Writing past the capacity fails the writer.
 class Writer final {
   public:
     explicit Writer(State& target) : state_(target) { state_.count = 0; }
@@ -32,6 +33,8 @@ class Writer final {
     bool valid_ = true;
 };
 
+// Reads words in order. A read past the end or above maximum returns zero
+// and fails the reader for good.
 class Reader final {
   public:
     explicit Reader(const State& source) : state_(source) {}
@@ -52,6 +55,7 @@ class Reader final {
     bool valid_ = true;
 };
 
+// Stamps App::state_schema and calls app.save(writer).
 template <class App> [[nodiscard]] bool save(const App& app, State& state) {
     static_assert(App::state_schema > 0);
     state.schema = App::state_schema;
@@ -59,6 +63,8 @@ template <class App> [[nodiscard]] bool save(const App& app, State& state) {
     app.save(writer);
     return writer.ok();
 }
+// Rejects schema zero and newer schemas. An older schema needs migrate().
+// Every word must be read. See docs/api.md#reload-state.
 template <class App> [[nodiscard]] bool restore(App& candidate, const State& state) {
     if (state.count > state.words.size() || !state.schema || state.schema > App::state_schema) {
         return false;
