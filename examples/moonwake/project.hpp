@@ -65,5 +65,6 @@ struct Snapshot {
     std::array<char, rift::agent::snapshot_bytes + 512> bytes{};
     const char* read(const App& app, float scale);
 };
+rift::Rect control_dock(rift::Rect safe);
 void hud(rift::Ui& ui, rift::Viewport v, const Model& m);
 } // namespace project

@@ -116,8 +116,9 @@ Vulkan compiler. Use a shaderc-enabled native build for that path. Direct3D
 shader compilation is unsupported.
 
 The native GPU renderer keeps eight sets of uniform values per program.
-It reuses a set only when the parameters, scale and texel size match
-exactly. When all slots are occupied, SDL submits any pending draws that
+The shader reads the page dimensions from the bound texture. Pages of
+different sizes can share a uniform set when their parameters and display
+scale match exactly. When all slots are occupied, SDL submits pending draws that
 still need a slot before Rift overwrites it. The limit controls reuse and
 does not reduce the 32 materials available in a frame.
 

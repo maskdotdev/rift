@@ -11,9 +11,16 @@ constexpr Color cream = rgb(0xfff5db), gold = rgb(0xf5c878), white_ink = rgb(0xf
 void diamond(Ui& ui, Point p, float r, Color color) {
     ui.polygon({{{p.x, p.y - r}, {p.x + r, p.y}, {p.x, p.y + r}, {p.x - r, p.y}}}, color, color);
 }
-void bevel(Ui& ui, Rect r, float corner, Color c) {
+void bevel(Ui& ui, Rect r, float corner, Color c, float border = 0) {
     const auto x = r.x, y = r.y, w = r.w, h = r.h;
-    ui.fill({x + corner, y, w - 2 * corner, h}, c);
+    // A positive border means the next layer covers the center. Preserve the
+    // corners and overlap that layer by a point to avoid seams at fractional scales.
+    if (border > 0) {
+        ui.fill({x + corner, y, w - 2 * corner, border + 1}, c);
+        ui.fill({x + corner, y + h - border - 1, w - 2 * corner, border + 1}, c);
+    } else {
+        ui.fill({x + corner, y, w - 2 * corner, h}, c);
+    }
     ui.polygon({{{x, y + corner}, {x + corner, y}, {x + corner, y + h}, {x, y + h - corner}}}, c, c);
     ui.polygon(
         {{{x + w - corner, y}, {x + w, y + corner}, {x + w, y + h - corner}, {x + w - corner, y + h}}},
@@ -158,7 +165,7 @@ struct Setting {
     uint32_t hue;
     bool active;
 };
-void setting(Ui& ui, Rect r, const Setting& s, size_t index, bool cramped) {
+Rect setting(Ui& ui, Rect r, const Setting& s, size_t index, bool cramped) {
     const bool toggle = index < 2;
     const auto state =
         ui.control(s.id, s.description, r, toggle ? Role::toggle : Role::button, true, s.active);
@@ -176,7 +183,6 @@ void setting(Ui& ui, Rect r, const Setting& s, size_t index, bool cramped) {
     const Point icon_at{x + size * .5f, c.y + float(state.pressed)};
     const Color ink = s.active ? rgb(s.hue) : rgb(0x8496b2);
     ui.image(centered(icon_at, size * 1.6f, size * 1.6f), halo, rgb(s.hue, s.active ? 53 : 12));
-    ui.image(centered(icon_at, size, size), {s.page}, s.active ? Color{} : rgb(0x7790ad, 155));
     const float left = x + size + (cramped ? 7.f : 12.f);
     const float width = r.right() - left - (cramped ? 19.f : 25.f);
     const float value_size = cramped && width < 110 ? 16.f : cramped ? 18.f : 23.f;
@@ -193,16 +199,15 @@ void setting(Ui& ui, Rect r, const Setting& s, size_t index, bool cramped) {
         ui.line({arrow - 3, c.y - 5}, {arrow + 2, c.y}, 1.8f, gold);
         ui.line({arrow + 2, c.y}, {arrow - 3, c.y + 5}, 1.8f, gold);
     }
+    return centered(icon_at, size, size);
 }
 
 void controls(Ui& ui, Rect safe, const Model& m) {
     const bool wrap = safe.w < 810;
     const bool cramped = wrap || safe.w < 1000;
-    const float row = wrap ? 65.f : safe.h > 580 ? 84.f : 68.f;
-    const float width = std::min(1016.f, safe.w - (wrap ? 22.f : 56.f));
-    const float bottom = safe.bottom() - (wrap || safe.h < 580 ? 14.f : 28.f);
-    const float h = row * (wrap ? 2.f : 1.f) + 8;
-    const Rect dock{safe.center().x - width * .5f, bottom - h, width, h};
+    const Rect dock = control_dock(safe);
+    const float row = (dock.h - 8) / (wrap ? 2.f : 1.f);
+    const float width = dock.w;
     const float top = dock.y;
     const auto hint = m.compare              ? "Original artwork  •  Shaders off"
                       : m.paused             ? "Paused  •  Press play to resume"
@@ -220,10 +225,10 @@ void controls(Ui& ui, Rect safe, const Model& m) {
         diamond(ui, {x, y}, 3.5f, gold);
         ui.line({x + side * 7, y}, {x + side * (wrap ? 23 : 46), y}, 1, rgb(0xf5c878, 148));
     }
-    bevel(ui, dock.shifted(0, 4), 12, rgb(0x030817, 202));
-    bevel(ui, dock, 12, rgb(0xb58d50));
-    bevel(ui, dock.inset(1.5f), 11, rgb(0x091327, 255));
-    bevel(ui, dock.inset(4), 8, rgb(0x35415a));
+    bevel(ui, dock.shifted(0, 4), 12, rgb(0x030817, 202), 4);
+    bevel(ui, dock, 12, rgb(0xb58d50), 1.5f);
+    bevel(ui, dock.inset(1.5f), 11, rgb(0x091327, 255), 2.5f);
+    bevel(ui, dock.inset(4), 8, rgb(0x35415a), 1);
     bevel(ui, dock.inset(5), 7, rgb(0x0c1a30));
     constexpr const char* names[]{"Moonfrost", "Veilfox", "Elder dragon"};
     constexpr const char* auras[]{"Frost", "Ember", "Phase", "Off"};
@@ -244,6 +249,7 @@ void controls(Ui& ui, Rect safe, const Model& m) {
     if (wrap) {
         ui.fill({dock.x + 14, dock.center().y, width - 28, 1}, rgb(0x37455a));
     }
+    std::array<Rect, std::size(settings)> images{};
     for (size_t i = 0; i < std::size(settings); ++i) {
         const Rect r{dock.x + 6 + step * float(i % columns), dock.y + 4 + row * float(i / columns),
                      step, row};
@@ -251,10 +257,24 @@ void controls(Ui& ui, Rect safe, const Model& m) {
             ui.fill({r.x, r.y + 11, 1, r.h - 22}, rgb(0x38485e));
             diamond(ui, {r.x + .5f, r.center().y}, 2.5f, rgb(0xa49169));
         }
-        setting(ui, r, settings[i], i, cramped);
+        images[i] = setting(ui, r, settings[i], i, cramped);
+    }
+    // Each icon has its own space and page. Finish the shared atlas first.
+    for (size_t i = 0; i < std::size(settings); ++i) {
+        const auto& s = settings[i];
+        ui.image(images[i], {s.page}, s.active ? Color{} : rgb(0x7790ad, 155));
     }
 }
 } // namespace
+
+Rect control_dock(Rect safe) {
+    const bool wrap = safe.w < 810;
+    const float row = wrap ? 65.f : safe.h > 580 ? 84.f : 68.f;
+    const float width = std::min(1016.f, safe.w - (wrap ? 22.f : 56.f));
+    const float bottom = safe.bottom() - (wrap || safe.h < 580 ? 14.f : 28.f);
+    const float h = row * (wrap ? 2.f : 1.f) + 8;
+    return {safe.center().x - width * .5f, bottom - h, width, h};
+}
 
 void hud(Ui& ui, Viewport v, const Model& m) {
     const bool compact = v.safe.w < 820 || v.safe.h < 540;

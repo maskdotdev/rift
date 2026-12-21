@@ -55,7 +55,7 @@ class Shaders final {
     bool finish() const;
 #endif
 #else
-    bool bind(SDL_Texture* texture, const Material* material, float scale) const;
+    bool bind(const Material* material, float scale) const;
 #endif
 };
 
@@ -64,14 +64,13 @@ class Shaders final {
 class Presenter final {
   public:
     static constexpr size_t chunk = 2048;
-    Presenter();
+    Presenter() = default;
     [[nodiscard]] bool draw(SDL_Renderer* renderer, View view, std::span<SDL_Texture* const> textures,
                             float scale, const Shaders* shaders = nullptr);
     Stats stats() const { return stats_; }
 
   private:
     std::array<SDL_Vertex, chunk * 4> vertices_{};
-    std::array<int, chunk * 6> indices_{};
     Stats stats_{};
 };
 

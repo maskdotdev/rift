@@ -17,7 +17,7 @@ namespace {
 using namespace rift;
 constexpr std::array sources{
     FragmentShader{"return readPage(uv) * tint * param[0];"},
-    FragmentShader{"return vec4(pos.x > 10.0 ? 1.0 : 0.0, 0.0, texel.x * 8.0, 1.0);"}};
+    FragmentShader{"return vec4(pos.x > 10.0 ? 1.0 : 0.0, 1.0 - texel.y * 8.0, texel.x * 8.0, 1.0);"}};
 constexpr Rect screen{0, 0, 32, 24};
 
 void exercise(SDL_Renderer* renderer, bool gpu) {
@@ -139,6 +139,33 @@ void exercise(SDL_Renderer* renderer, bool gpu) {
             SDL_DestroySurface(pixels);
         }
         SDL_DestroyTexture(mixed[1]);
+
+        // A single material must observe both dimensions of each texture,
+        // including non-power-of-two sizes and more than eight distinct pages.
+        std::array<SDL_Texture*, 14> sizes{};
+        CHECK(ui->begin(screen, uint16_t(sizes.size()), {1}) == Error::ok);
+        ui->materials(sources.size(), materials);
+        ui->use_material(3);
+        for (size_t i = 0; i < sizes.size(); ++i) {
+            auto* surface = SDL_CreateSurface(9 + int(i), 23 - int(i), SDL_PIXELFORMAT_RGBA32);
+            CHECK(surface && SDL_FillSurfaceRect(surface, nullptr, 0xffffffff));
+            sizes[i] = sdl::shader_texture(renderer, surface);
+            SDL_DestroySurface(surface);
+            CHECK(sizes[i]);
+            ui->image({2 * float(i), 0, 2, 8}, {uint16_t(i + 1)});
+        }
+        CHECK(ui->finish() == Error::ok);
+        CHECK(painter->draw(renderer, ui->view(), sizes, 1.5f, &shaders));
+        pixels = SDL_RenderReadPixels(renderer, nullptr);
+        CHECK(pixels);
+        for (size_t i = 0; i < sizes.size(); ++i) {
+            const auto color = at(3 * int(i) + 1, 3);
+            CHECK(std::abs(int(color.b) - 255 * 8 / (9 + int(i))) <= 1);
+            CHECK(std::abs(255 - int(color.g) - 255 * 8 / (23 - int(i))) <= 1);
+            CHECK(color.r == (i >= 5 ? 255 : 0));
+            SDL_DestroyTexture(sizes[i]);
+        }
+        SDL_DestroySurface(pixels);
     }
 
     // Cross the uniform ring boundary with one program and all 32 material

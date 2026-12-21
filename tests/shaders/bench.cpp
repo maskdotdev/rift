@@ -46,14 +46,15 @@ bool measure(SDL_Renderer* renderer, std::string_view mode, const Profile& profi
     const SDL_Rect pixel{width / 2, height * 3 / 5, 1, 1};
     size_t draws = 0, quads = 0, over60 = 0, over120 = 0;
     for (size_t n = 0; n < warmup + samples; ++n) {
-        // The same 60 Hz clock and ten-second action sequence on each host.
+        // Ambient keeps the water moving without casts or companion changes.
         const auto before = Clock::now();
         app->model.compare = false;
         app->advance(uint32_t((n + 1) * 1000 / 60 - n * 1000 / 60));
-        if (n % 120 == 0 && !app->accelerator('F')) {
+        if (mode != "ambient" && n % 120 == 0 && !app->accelerator('F')) {
             return SDL_SetError("cast failed");
         }
-        if (n % 200 == 0 && (!app->shortcut(Shortcut::slot3) || !app->shortcut(Shortcut::slot4))) {
+        if (mode != "ambient" && n % 200 == 0 &&
+            (!app->shortcut(Shortcut::slot3) || !app->shortcut(Shortcut::slot4))) {
             return SDL_SetError("effect switch failed");
         }
         // Cast and aura inputs leave comparison mode in the interactive app.
@@ -137,12 +138,12 @@ int main(int argc, char** argv) {
                                        [&](const Profile& p) { return p.name == size; });
     if (argc > 3 ||
         (mode != "full" && mode != "original" && mode != "unshaded" && mode != "still" &&
-         mode != "unlit") ||
+         mode != "unlit" && mode != "ambient") ||
         profile == std::end(profiles)) {
-        std::fprintf(
-            stderr,
-            "usage: %s [full|original|unshaded|still|unlit] [720p|1080p|1440p|portrait|landscape]\n",
-            argv[0]);
+        std::fprintf(stderr,
+                     "usage: %s [full|ambient|original|unshaded|still|unlit] "
+                     "[720p|1080p|1440p|portrait|landscape]\n",
+                     argv[0]);
         return 2;
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) {

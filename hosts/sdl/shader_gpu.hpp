@@ -20,7 +20,7 @@ layout(set=3, binding=0, std140) uniform Uniforms { vec4 frame; vec4 param[8]; }
 constexpr std::string_view vulkan_main = R"(
 vec4 fragmentColor() {
     vec2 pos = gl_FragCoord.xy * frame.x;
-    vec2 texel = frame.yz;
+    vec2 texel = vec2(1.0) / vec2(textureSize(page, 0));
 )";
 struct Compiler {
     shaderc_compiler_t instance = nullptr;
@@ -72,7 +72,7 @@ struct Shaders::Data {
     struct Program {
         SDL_GPUShader* shader = nullptr;
         // SDL flushes queued draws before overwriting their uniform storage.
-        // Cache exact values including scale and texel size across texture changes.
+        // Read texel size from the sampled page so texture changes can reuse a binding.
         struct Binding {
             SDL_GPURenderState* state = nullptr;
             Uniforms value{};
@@ -164,13 +164,12 @@ bool Shaders::texture_ready(SDL_Texture* texture) const {
     return true;
 }
 
-bool Shaders::bind(SDL_Texture* texture, const Material* material, float scale) const {
+bool Shaders::bind(const Material* material, float scale) const {
     if (!material) {
         return SDL_SetGPURenderState(data_->renderer, nullptr);
     }
     auto& program = data_->programs[material->shader - 1];
-    const Uniforms uniforms{{1 / scale, 1 / float(texture->w), 1 / float(texture->h), 0},
-                            material->params};
+    const Uniforms uniforms{{1 / scale, 0, 0, 0}, material->params};
     // Zero-initialized entries cannot match a positive reciprocal scale.
     for (auto& binding : program.bindings) {
         if (std::memcmp(&binding.value, &uniforms, sizeof uniforms) == 0) {

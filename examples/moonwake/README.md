@@ -138,6 +138,7 @@ following on a desktop with an SDL GPU driver.
 cmake --build examples/moonwake/out/native --target rift_moonwake_bench
 bench=examples/moonwake/out/native/app/rift_moonwake_bench
 "$bench" full 1080p
+"$bench" ambient 1080p
 "$bench" full portrait
 "$bench" full landscape
 "$bench" unshaded 1080p
@@ -151,7 +152,8 @@ effects, and casts across the lake. It discards 60 warmup frames and reports
 with a display density of 3 and zero safe insets. They exercise the mobile
 layouts on the desktop GPU. The default mode is
 `full`. Use `unshaded` to preserve every quad and batch and disable only
-the fragment programs. Use `original` to also remove reflections, glows
+the fragment programs. Use `ambient` to watch the animated scene without
+casts or companion changes. Use `original` to also remove reflections, glows
 and particles, as the C key does. The `still` and `unlit` modes disable
 water motion and dynamic lights respectively.
 

@@ -28,7 +28,7 @@ uint8_t opacity(float alpha) {
 }
 
 struct Stage {
-    Rect screen;
+    Rect screen, cover;
     bool tall;
     float w, h, u, horizon, left, right, time;
     Rect valley, water, home, shore, tower, actor, post;
@@ -40,6 +40,12 @@ struct Stage {
           u(tall ? std::min(w / 640, h / 820) : std::min(w / 1120, h / 720)),
           horizon(tall ? h * .405f + v.safe.y * .35f : h * .495f), left(horizon + (tall ? 70 : 75) * u),
           right(horizon + (tall ? 258 : 145) * u), time(float(m.ms) * .001f) {
+        if (!m.hidden) {
+            const auto dock = control_dock(v.safe);
+            // The dock has 12-point beveled corners. Leave those and a
+            // margin for rounding outside the opaque rectangle.
+            cover = dock.inset({13, 2, 13, 2});
+        }
         // The top of the lunar disc is 19% down the sky texture. Give the
         // header and the device cutout their own space on narrow screens.
         const bool narrow = tall && v.safe.w < 520;
@@ -92,10 +98,21 @@ void bind(Ui& ui, const Model& m, const Stage& s) {
     std::array table{Material{1, p}, Material{2, p}, Material{1, p},
                      Material{3, p}, Material{3, p}, Material{3, p}};
     table[sky - 1].params[7] = {1, s.moon.x / u, s.moon.y / u, s.valley.h * .39f / u};
-    table[lake - 1].params[7] = {s.left / u, s.right / u, 0, 0};
+    // Water and reflected sprites can skip work behind the dock. Pack its
+    // top left into unused components and the bottom right into param[7].zw.
+    // All four bounds are zero with the HUD hidden.
+    const float x = s.cover.x / u, y = s.cover.y / u;
+    const float right = s.cover.right() / u, bottom = s.cover.bottom() / u;
+    auto& water = table[lake - 1].params;
+    water[0][3] = x;
+    water[1][3] = y;
+    water[7] = {s.left / u, s.right / u, right, bottom};
     table[spirit - 1].params[7] = {1, 0, 0, 0};
-    table[reflection - 1].params[7] = {0, 1, 0, 0};
-    table[echo - 1].params[7] = {1, 1, 0, 0};
+    for (const auto id : {reflection, echo}) {
+        table[id - 1].params[1] = {u, x, y, 0};
+    }
+    table[reflection - 1].params[7] = {0, 1, right, bottom};
+    table[echo - 1].params[7] = {1, 1, right, bottom};
     ui.materials(App::shaders.size(), table);
 }
 
