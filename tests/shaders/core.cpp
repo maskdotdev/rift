@@ -244,7 +244,7 @@ void order(Ui& ui, Scene& scene) {
     CHECK(v.batches.size() == std::size(slots) && v.quads.size() == 12);
     for (size_t i = 0; i < v.batches.size(); ++i) {
         CHECK(v.batches[i].material == slots[i]);
-        CHECK(v.batches[i].count == (i == 1 || i == 2 ? 2 : 1));
+        CHECK(v.batches[i].count == (i == 1 || i == 2 ? 2u : 1u));
     }
     CHECK(v.batches[4].clip == box && v.batches[4].page == 2);
     CHECK(ui.begin(screen, 1) == Error::ok);

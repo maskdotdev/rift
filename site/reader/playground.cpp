@@ -411,7 +411,7 @@ void Playground::scene(Ui& ui, Rect r, float scale, bool copied) const {
     const Rect bar{r.x, stage.bottom(), r.w, strip(r.w)};
     ui.fill(bar, rgb(0x0d1728));
     ui.fill({bar.x, bar.y - 2, bar.w * t, 2}, paused_ ? mint : gold);
-    const float margin = small ? 8 : 12, y = bar.y + (small ? 6 : 10);
+    const float margin = small ? 8.f : 12.f, y = bar.y + (small ? 6 : 10);
     const float right = bar.right() - margin;
     const float group = small ? bar.w - 2 * margin : std::min(290.f, bar.w * .48f);
     const float next = (small ? right : right - group - 10) - 40;
@@ -436,7 +436,7 @@ void Playground::scene(Ui& ui, Rect r, float scale, bool copied) const {
             ui.line({p.x + dx + 2, p.y}, {p.x + dx - 2, p.y + 4}, 1.5f, mint);
         }
     }
-    const float text_x = title.w < 160 ? 4 : 39;
+    const float text_x = title.w < 160 ? 4.f : 39.f;
     if (text_x > 4) {
         ui.image(centered({title.x + 16, title.center().y}, 32, 32), icon(kind));
     }
@@ -471,7 +471,7 @@ Rect sea(Rect panel) {
 }
 Rect journey(Rect panel) {
     const bool small = narrow(panel.w);
-    const float margin = small ? 16 : 22;
+    const float margin = small ? 16.f : 22.f;
     const float x = (small ? panel.x : sea(panel).right()) + margin;
     const float y = small ? panel.bottom() - 60 : panel.center().y + 28;
     return {x, y, panel.right() - x - margin, 44};
@@ -674,9 +674,9 @@ void Playground::controls(Ui& ui, Rect r) const {
     const float w = r.right() - x - 14;
     const Point p{small ? r.x + 43 : r.x + 72, small ? y + 30 : r.center().y};
     ui.image(centered(p, 108, 108), glow, rgb(age_ ? 0x6cdbff : 0x567abc, 163));
-    ui.image(centered(p, small ? 52 : 72, small ? 52 : 72), icon(Effect::ward),
+    ui.image(centered(p, small ? 52.f : 72.f, small ? 52.f : 72.f), icon(Effect::ward),
              rgb(0xffffff, uint8_t(disabled_ ? 104 : 255)));
-    const float inset = small ? 70 : 0;
+    const float inset = small ? 70.f : 0.f;
     rift::label(ui, atlas::mono, "demo.cast", {x + inset, y, w - inset, 24}, {14, mint});
     rift::label(ui, atlas::strong, status(), {x + inset, y + 25, w - inset, 34}, {23, paper});
     const float at = r.bottom() - (small ? 83 : 64);

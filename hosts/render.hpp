@@ -44,8 +44,9 @@ template <class App> constexpr uint32_t idle_hz(const App& app) {
     if constexpr (requires { app.idle_hz(); }) {
         const uint32_t hz = app.idle_hz();
         return hz > 120 ? 120 : hz;
+    } else {
+        return 0;
     }
-    return 0;
 }
 
 // Sampling belongs to an interactive host. Headless replay calls App::render

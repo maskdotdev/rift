@@ -80,8 +80,8 @@ class AccessibleControls {
         const Name name = pending_;
         const bool press = press_;
         cancel();
-        auto& ui = client.app.ui;
-        if (!name || !ready(ui) || !ui.focus(name.view())) {
+        auto& target = client.app.ui;
+        if (!name || !ready(target) || !target.focus(name.view())) {
             return false;
         }
         if (press) {

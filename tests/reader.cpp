@@ -83,7 +83,9 @@ Fault load(App& app, std::span<const std::byte> bytes, int heading = -1) {
     if (bytes.size() > buffer.size()) {
         return Fault::size;
     }
-    std::memcpy(buffer.data(), bytes.data(), bytes.size());
+    if (!bytes.empty()) {
+        std::memcpy(buffer.data(), bytes.data(), bytes.size());
+    }
     return app.app.docs.open(bytes.size(), heading);
 }
 

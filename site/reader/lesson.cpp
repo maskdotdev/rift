@@ -14,7 +14,7 @@ constexpr bool small(float width) {
 }
 constexpr float top = 43;
 constexpr float choices_height(float width) {
-    return small(width) ? 80 : 68;
+    return small(width) ? 80.f : 68.f;
 }
 Rect choice(Rect line, size_t i) {
     const float w = line.w * .25f;

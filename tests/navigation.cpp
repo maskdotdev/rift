@@ -29,7 +29,7 @@ struct Screen {
 constexpr Shortcuts layer{
     .back = "gone", .menu = "open", .digits = {"go", "unready", "behind", "outside", "absent"}};
 constexpr Rect viewport{0, 0, 200, 140};
-constexpr Point first{22, 22};
+constexpr Point first_cell{22, 22};
 
 void paint(Screen& s, bool menu = false) {
     CHECK(s.ui.begin(viewport) == Error::ok);
@@ -53,7 +53,7 @@ void shortcuts() {
     const auto start = allocations;
     CHECK(!route_shortcut(s, Shortcut::menu, layer));
     paint(s);
-    CHECK(!ui.dispatch({EventKind::down, first, 15, 3}));
+    CHECK(!ui.dispatch({EventKind::down, first_cell, 15, 3}));
     const auto current = ui.focused();
     CHECK(current.view() == "go");
     for (auto key : {Shortcut::slot2, Shortcut::slot3, Shortcut::slot4, Shortcut::slot5, Shortcut::back,
@@ -67,7 +67,7 @@ void shortcuts() {
     CHECK(route_shortcut(s, Shortcut::menu, layer, ContactPolicy::cancel));
     CHECK(s.actions == 1 && s.last.view() == "open" && ui.focused() == s.last);
     CHECK(!ui.pointer_active() && ui.navigation());
-    CHECK(!ui.dispatch({EventKind::up, first, 15, 3}));
+    CHECK(!ui.dispatch({EventKind::up, first_cell, 15, 3}));
     paint(s, true);
     CHECK(!route_shortcut(s, Shortcut::slot1, layer, ContactPolicy::cancel));
     CHECK(!route_shortcut(s, Shortcut::menu, layer, ContactPolicy::cancel));
@@ -180,7 +180,7 @@ void collections() {
     CHECK(!grid_neighbor({}, 0, EventKind::left));
     CHECK(!grid_neighbor(grid, UINT32_MAX, EventKind::previous));
     CHECK(!grid_neighbor(grid, 999'999, EventKind::right));
-    CHECK(grid_neighbor(grid, 999'994, EventKind::below) == 999'999);
+    CHECK(grid_neighbor(grid, 999'994, EventKind::below) == 999'999u);
     CHECK(scroll_thumb(grid, rail, 22).y == rail.y);
     CHECK(grid.reveal(999'999));
     const auto thumb = scroll_thumb(grid, rail, 22);
