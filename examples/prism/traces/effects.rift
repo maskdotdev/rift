@@ -1,0 +1,43 @@
+expect effect aura
+expect subject ranger
+expect selected glacier
+tap next
+expect subject guardian
+key a
+expect subject ranger
+key a
+expect subject tome
+tap next
+expect subject ranger
+tap ember
+expect selected ember
+key 2
+expect effect outline
+tap shine
+expect selected shine
+key 4
+expect effect flash
+tap dissolve
+expect effect dissolve
+key 6
+expect selected duotone
+tap compare
+expect selected compare
+tap aura
+expect effect aura
+key w
+expect water off
+key l
+expect lights off
+key f
+expect casts 1
+expect water on
+expect lights on
+wait 560
+key p
+expect selected pause
+wait 2000
+expect time 560
+tap pause
+wait 10
+expect time 570

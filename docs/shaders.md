@@ -6,6 +6,11 @@ that follows the opaque pixels of a sprite. [Moonwake](../examples/moonwake/READ
 uses three programs for all three effects. The normal text and button batches
 can share the same display list.
 
+For ready-made effects, start with the [shader effects library](shader-fx.md).
+[Prism](../examples/prism/README.md) includes all of its artwork. Run
+`./rift play --project examples/prism` to try lighting, water and six sprite
+effects, or study how it binds only the materials used in each frame.
+
 To try Moonwake, first [import its local Fractara artwork](../examples/moonwake/README.md).
 The shader API and its core tests have no game asset dependencies.
 
@@ -89,6 +94,12 @@ current render target are outside this contract.
   program and game state in place. Start a shader project with a nonempty
   program table so the window opens on the appropriate renderer. Restart
   `rift dev` when adding the first shader to an ordinary project.
+- The SDL GPU backend caches pipelines by shader address. Rift reuses
+  identical fragment sources on the same renderer and keeps each compiled
+  variant alive until that renderer is destroyed. Releasing a shader set
+  frees its bindings. Animate parameters instead of generating new source
+  strings. Restart the preview to reclaim all variants after a long series
+  of distinct shader edits.
 - A custom SDL host can call `sdl::Shaders::load(renderer, programs)` and pass
   `&shaders` as the last argument of `Presenter::draw`. Use RGBA,
   straight-alpha textures owned by the same renderer. The supplied

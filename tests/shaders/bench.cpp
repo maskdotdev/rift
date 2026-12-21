@@ -28,6 +28,52 @@ struct Timing {
     double frame, submit, total;
 };
 
+#ifdef RIFT_PRISM_BENCH
+constexpr auto scene = "prism";
+bool step(project::App& app, std::string_view mode, size_t n) {
+    // Six equal, consecutive segments in the measured interval. The
+    // unshaded reference receives exactly the same inputs and geometry.
+    app.model.original = false;
+    app.advance(uint32_t((n + 1) * 1000 / 60 - n * 1000 / 60));
+    if (mode != "ambient" && n >= warmup) {
+        const auto frame = n - warmup;
+        constexpr auto segment = samples / std::size(project::effects);
+        static_assert(segment * std::size(project::effects) == samples);
+        if (frame % segment == 0 &&
+            (!app.shortcut(Shortcut(size_t(Shortcut::slot1) + frame / segment)) ||
+             (frame && (!app.accelerator('D') || !app.accelerator('T'))))) {
+            return false;
+        }
+        if (frame % 120 == 0 && !app.accelerator('F')) {
+            return false;
+        }
+    }
+    app.model.original = mode == "original";
+    app.model.water = mode != "still";
+    app.model.lights = mode != "unlit";
+    return true;
+}
+#else
+constexpr auto scene = "moonwake";
+bool step(project::App& app, std::string_view mode, size_t n) {
+    // Ambient keeps the water moving without casts or companion changes.
+    app.model.compare = false;
+    app.advance(uint32_t((n + 1) * 1000 / 60 - n * 1000 / 60));
+    if (mode != "ambient" && n % 120 == 0 && !app.accelerator('F')) {
+        return false;
+    }
+    if (mode != "ambient" && n % 200 == 0 &&
+        (!app.shortcut(Shortcut::slot3) || !app.shortcut(Shortcut::slot4))) {
+        return false;
+    }
+    // Cast and aura inputs leave comparison mode in the interactive app.
+    app.model.compare = mode == "original";
+    app.model.water = mode != "still";
+    app.model.light = mode != "unlit";
+    return true;
+}
+#endif
+
 bool measure(SDL_Renderer* renderer, std::string_view mode, const Profile& profile) {
     const int width = profile.width, height = profile.height;
     auto app = std::make_unique<project::App>();
@@ -46,21 +92,10 @@ bool measure(SDL_Renderer* renderer, std::string_view mode, const Profile& profi
     const SDL_Rect pixel{width / 2, height * 3 / 5, 1, 1};
     size_t draws = 0, quads = 0, over60 = 0, over120 = 0;
     for (size_t n = 0; n < warmup + samples; ++n) {
-        // Ambient keeps the water moving without casts or companion changes.
         const auto before = Clock::now();
-        app->model.compare = false;
-        app->advance(uint32_t((n + 1) * 1000 / 60 - n * 1000 / 60));
-        if (mode != "ambient" && n % 120 == 0 && !app->accelerator('F')) {
-            return SDL_SetError("cast failed");
+        if (!step(*app, mode, n)) {
+            return SDL_SetError("input failed");
         }
-        if (mode != "ambient" && n % 200 == 0 &&
-            (!app->shortcut(Shortcut::slot3) || !app->shortcut(Shortcut::slot4))) {
-            return SDL_SetError("effect switch failed");
-        }
-        // Cast and aura inputs leave comparison mode in the interactive app.
-        app->model.compare = mode == "original";
-        app->model.water = mode != "still";
-        app->model.light = mode != "unlit";
         if (app->render(port) != Error::ok) {
             return SDL_SetError("frame rejected");
         }
@@ -115,13 +150,13 @@ bool measure(SDL_Renderer* renderer, std::string_view mode, const Profile& profi
     for (const auto& page : project::pages) {
         bytes += size_t(page.width) * size_t(page.height) * 4;
     }
-    std::printf("{\"driver\":\"%s\",\"workload\":\"moonwake_%dx%d\",\"mode\":\"%s\","
+    std::printf("{\"driver\":\"%s\",\"workload\":\"%s_%dx%d\",\"mode\":\"%s\","
                 "\"samples\":%zu,\"warmup\":%zu,\"app_bytes\":%zu,\"presenter_bytes\":%zu,"
                 "\"rgba_page_bytes\":%zu,\"draws_total\":%zu,\"quads_total\":%zu,"
                 "\"over_60hz_budget\":%zu,\"over_120hz_budget\":%zu",
-                SDL_GetGPUDeviceDriver(SDL_GetGPURendererDevice(renderer)), width, height, mode.data(),
-                samples, warmup, sizeof(project::App), sizeof(sdl::Presenter), bytes, draws, quads,
-                over60, over120);
+                SDL_GetGPUDeviceDriver(SDL_GetGPURendererDevice(renderer)), scene, width, height,
+                mode.data(), samples, warmup, sizeof(project::App), sizeof(sdl::Presenter), bytes,
+                draws, quads, over60, over120);
     std::printf(",\"density\":%.2f,\"scale\":%.4f", double(profile.density), double(port.scale));
     metric("model_and_display_list", &Timing::frame);
     metric("submission_and_flush", &Timing::submit);
@@ -158,7 +193,7 @@ int main(int argc, char** argv) {
     const bool ok =
         target && SDL_SetRenderTarget(renderer, target) && measure(renderer, mode, *profile);
     if (!ok) {
-        std::fprintf(stderr, "Moonwake GPU: %s\n", SDL_GetError());
+        std::fprintf(stderr, "%s GPU: %s\n", scene, SDL_GetError());
     }
     if (target) {
         SDL_SetRenderTarget(renderer, nullptr);

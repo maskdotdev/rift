@@ -7,6 +7,35 @@
 
 namespace rift::sdl {
 namespace {
+// SDL GPU caches pipelines by the address of the custom fragment shader for
+// the renderer's entire lifetime. Releasing one early lets a different program
+// reuse its address and draw with the stale pipeline. Intern by exact source.
+// Renderer properties are destroyed *after* the GPU device. Put the actual
+// owners on a private 1x1 texture, which SDL destroys *before* the device.
+SDL_PropertiesID fragment_cache(SDL_Renderer* renderer) {
+    constexpr auto key = "rift.gpu.fragment_cache";
+    const auto props = SDL_GetRendererProperties(renderer);
+    if (!props) {
+        return 0;
+    }
+    auto* owner = static_cast<SDL_Texture*>(SDL_GetPointerProperty(props, key, nullptr));
+    if (!owner) {
+        owner = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, 1, 1);
+        if (!owner) {
+            return 0;
+        }
+        if (!SDL_SetPointerProperty(props, key, owner)) {
+            SDL_DestroyTexture(owner);
+            return 0;
+        }
+    }
+    return SDL_GetTextureProperties(owner);
+}
+
+void SDLCALL release_fragment(void* device, void* shader) {
+    SDL_ReleaseGPUShader(static_cast<SDL_GPUDevice*>(device), static_cast<SDL_GPUShader*>(shader));
+}
+
 #ifdef RIFT_SHADERC
 // SDL GPU reserves sets 2 and 3 for fragment textures and uniforms.
 constexpr std::string_view vulkan_header = R"(#version 450
@@ -70,7 +99,7 @@ struct Shaders::Data {
     size_t count = 0;
     bool accelerated = false;
     struct Program {
-        SDL_GPUShader* shader = nullptr;
+        SDL_GPUShader* pending = nullptr; // Owned here only until a successful load.
         // SDL flushes queued draws before overwriting their uniform storage.
         // Read texel size from the sampled page so texture changes can reuse a binding.
         struct Binding {
@@ -83,14 +112,17 @@ struct Shaders::Data {
     std::array<Program, shader_limit> programs{};
 
     ~Data() {
-        for (auto& p : programs) {
+        // Later slots can borrow an earlier slot's pending shader during a load.
+        // On rollback destroy their bindings before releasing that shader.
+        for (size_t i = count; i > 0; --i) {
+            auto& p = programs[i - 1];
             for (auto& binding : p.bindings) {
                 if (binding.state) {
                     SDL_DestroyGPURenderState(binding.state);
                 }
             }
-            if (p.shader) {
-                SDL_ReleaseGPUShader(device, p.shader);
+            if (p.pending) {
+                SDL_ReleaseGPUShader(device, p.pending);
             }
         }
     }
@@ -116,39 +148,70 @@ struct Shaders::Data {
             return SDL_SetError("Rift: use Metal or rebuild with RIFT_SHADERC=ON for Vulkan");
         }
 #endif
+        const auto cache = fragment_cache(renderer);
+        if (!cache) {
+            return false;
+        }
+        std::array<std::string, shader_limit> keys;
         for (size_t i = 0; i < count; ++i) {
             const auto& shader = sources[i];
-            SDL_GPUShaderCreateInfo info{};
-            info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-            info.num_samplers = 1;
-            info.num_uniform_buffers = 1;
             auto& p = programs[i];
-            if (metal) {
-                std::string code(metal_header);
-                code.append(shader.helpers).append(metal_main).append(shader.body).append("\n}\n");
-                info.code = reinterpret_cast<const Uint8*>(code.data());
-                info.code_size = code.size();
-                info.entrypoint = "rift_fragment";
-                info.format = SDL_GPU_SHADERFORMAT_MSL;
-                p.shader = SDL_CreateGPUShader(device, &info);
+            auto& key = keys[i];
+            // Length separates the two strings unambiguously. load() has
+            // already rejected embedded NULs. Each renderer has one backend.
+            key = "rift.fragment." + std::to_string(shader.helpers.size()) + ".";
+            key.append(shader.helpers).append(shader.body);
+            auto* compiled =
+                static_cast<SDL_GPUShader*>(SDL_GetPointerProperty(cache, key.c_str(), nullptr));
+            // Two slots in this candidate can also name the same new program.
+            for (size_t j = 0; !compiled && j < i; ++j) {
+                if (keys[j] == key) {
+                    compiled = programs[j].pending;
+                }
             }
+            if (!compiled) {
+                SDL_GPUShaderCreateInfo info{};
+                info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+                info.num_samplers = 1;
+                info.num_uniform_buffers = 1;
+                if (metal) {
+                    std::string code(metal_header);
+                    code.append(shader.helpers).append(metal_main).append(shader.body).append("\n}\n");
+                    info.code = reinterpret_cast<const Uint8*>(code.data());
+                    info.code_size = code.size();
+                    info.entrypoint = "rift_fragment";
+                    info.format = SDL_GPU_SHADERFORMAT_MSL;
+                    compiled = SDL_CreateGPUShader(device, &info);
+                }
 #ifdef RIFT_SHADERC
-            else {
-                p.shader = compiler.compile(device, shader, info);
-            }
+                else {
+                    compiled = compiler.compile(device, shader, info);
+                }
 #endif
-            if (!p.shader) {
-                const std::string detail = SDL_GetError();
-                return SDL_SetError("%s fragment %zu failed to compile. %s", metal ? "Metal" : "Vulkan",
-                                    i + 1, detail.c_str());
+                if (!compiled) {
+                    const std::string detail = SDL_GetError();
+                    return SDL_SetError("%s fragment %zu failed to compile. %s",
+                                        metal ? "Metal" : "Vulkan", i + 1, detail.c_str());
+                }
+                p.pending = compiled;
             }
             SDL_GPURenderStateCreateInfo desc{};
-            desc.fragment_shader = p.shader;
+            desc.fragment_shader = compiled;
             for (auto& binding : p.bindings) {
                 binding.state = SDL_CreateGPURenderState(renderer, &desc);
                 if (!binding.state) {
                     return false;
                 }
+            }
+        }
+        // A failed compile never enters the cache. SDL takes ownership even
+        // if setting a property fails, so transfer each pending shader once.
+        for (size_t i = 0; i < count; ++i) {
+            auto& pending = programs[i].pending;
+            if (pending && !SDL_SetPointerPropertyWithCleanup(cache, keys[i].c_str(),
+                                                              std::exchange(pending, nullptr),
+                                                              release_fragment, device)) {
+                return false;
             }
         }
         accelerated = true;

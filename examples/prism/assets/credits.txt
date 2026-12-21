@@ -1,0 +1,6 @@
+Prism uses Rift's existing example artwork. The sprite and font atlas and
+metrics are identical to examples/ruins. See tools/bake.cpp, the original
+sprites in examples/ruins/art, and the fonts in examples/ruins/fonts.
+The valley background is the original generated landscape from Moonwake.
+See examples/moonwake/art.md. The Source Sans 3, Alegreya and SDL3 license
+files accompany the example. No external game art is required.

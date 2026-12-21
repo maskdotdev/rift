@@ -1,0 +1,33 @@
+size 390x844
+expect actionable previous
+expect actionable next
+expect actionable cast
+expect actionable compare
+tap outline
+tap orchid
+expect selected orchid
+down next
+move previous
+up previous
+expect subject ranger
+tap cast
+expect casts 1
+size 844x390
+expect selected outline
+tap lights
+expect lights off
+tap water
+expect water off
+tap next
+expect subject guardian
+size 320x568
+tap duotone
+tap compare
+key c
+expect effect duotone
+expect actionable pause
+size 768x1024
+tap shine
+expect selected shine
+size 1280x720
+expect actionable flash
