@@ -180,7 +180,7 @@ Stats paint(Ui& ui, Field f, Brushes b, Surface s) {
             // Stones keep their anchor and size. Only the light above them moves.
             if (!low && b.stone.page && shallow && depth > 1 && (h & 0x300000u) == 0) {
                 const auto span = width * (.28f + .028f * float((h >> 24) & 7u));
-                stamp(b.stone, 0, span, span * .61f, s.night ? 0x83b4e3 : 0xaff4da, s.night ? 94 : 156);
+                stamp(b.stone, 0, span, span * .61f, s.night ? 0x83b4e3 : 0xaff4da, s.night ? 94.f : 156.f);
             }
             // Turn a spare crest along the coast. The local distance gradient
             // supplies the normal. Slide toward the bank as the wave breaks.

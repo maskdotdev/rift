@@ -373,7 +373,7 @@ void Playground::scene(Ui& ui, Rect r, float scale, bool copied) const {
                     : idle,
                0);
         if (duel) {
-            player(ui, {foe.x, foe.y - aura.lift * z}, z, t >= 0 && t < 240 ? 3 : idle, 1);
+            player(ui, {foe.x, foe.y - float(aura.lift) * z}, z, t >= 0 && t < 240 ? 3 : idle, 1);
         }
         fx::draw(ui, sample.body(), grid, glow);
         fx::draw(ui, sample.front(), grid, glow);
