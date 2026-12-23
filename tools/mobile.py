@@ -54,10 +54,10 @@ class Mobile:
     def compile(self):
         # A native headless probe catches invalid boot frames away from the phone.
         build.run(
-            ["cmake", "--build", self.root, "--parallel", build.JOBS, "--target", "rift_module"]
+            ["cmake", "--build", self.root, "--parallel", build.jobs(), "--target", "rift_module"]
         )
         build.run(
-            ["cmake", "--build", self.probe, "--parallel", build.JOBS, "--target", "rift_probe"]
+            ["cmake", "--build", self.probe, "--parallel", build.jobs(), "--target", "rift_probe"]
         )
         subprocess.run(
             [build.example(self.probe, "rift_probe")],

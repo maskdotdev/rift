@@ -5,6 +5,10 @@ Keep the core independent of SDL, files, the OS, time, the game and package mana
 Do not expose private platform SDK material in this tree.
 
 * Read docs/design.md before changing a contract. Write the failure case first.
+* Keep each checkout's build directory separate. Standalone native Ninja
+  and Makefile builds automatically use ccache when available. Use RIFT_JOBS
+  to limit parallelism on busy hosts. For embedded builds, configure the
+  compiler launchers in the parent project. See docs/targets.md.
 * Use ./rift check for a clean build, invariant tests and scenario replays.
   Use ./rift inspect, ./rift replay, ./rift capture and ./rift bench for evidence.
   After editing a running preview, use ./rift live sync or await rift.sync()
