@@ -15,6 +15,29 @@ The manifest detects accidental drift. It is unsigned and provides no
 publisher authentication. Keep your edits in source folders. The next
 export replaces generated files.
 
+## Reusing compiled files
+
+For standalone native Ninja and Makefile builds with GCC or Clang, Rift
+uses ccache when installed. Without it, Rift builds normally. Explicit CMake
+compiler launchers take priority. Choose `RIFT_COMPILER_CACHE=off` to disable automatic selection, or
+`RIFT_COMPILER_CACHE=ccache` or `sccache` to require one. A CMake
+`-DRIFT_COMPILER_CACHE=...` setting overrides the environment.
+
+```sh
+RIFT_JOBS=4 ./rift check
+RIFT_COMPILER_CACHE=off ./rift check --core
+```
+
+`RIFT_JOBS` sets the number of parallel build jobs per CLI invocation. It takes
+priority over `CMAKE_BUILD_PARALLEL_LEVEL`. The default is the CPU count
+up to eight. Each active checkout needs its own output directory.
+
+When embedding with `add_subdirectory`, configure the parent with
+`-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache`.
+For disposable containers, persist `CCACHE_DIR` on the host and mount
+each checkout, SDK and build tree at consistent paths inside its container.
+Use `ccache -s` to inspect reuse after building in a second clean tree.
+
 ## Build matrix
 
 | Target | Result under the target folder | Requirements and limits |

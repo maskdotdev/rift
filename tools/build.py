@@ -38,6 +38,18 @@ MINGW_SHA = "d2d3bf3fb97a90b22e908a306d7362631ef1bab229d988fe6669595dc29cd9ed"
 JOBS = min(os.cpu_count() or 2, 8)
 
 
+def jobs(env=None) -> int:
+    """Respect an explicit project or host limit, including incremental rebuilds."""
+    environment = os.environ if env is None else env
+    for key in ("RIFT_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL"):
+        value = environment.get(key)
+        if value:
+            if not re.fullmatch(r"[1-9][0-9]*", value):
+                raise ValueError(f"{key} must be a positive integer")
+            return int(value)
+    return JOBS
+
+
 class Unavailable(RuntimeError):
     """A missing platform dependency, never a successful export."""
 
@@ -211,7 +223,7 @@ def configure(name, settings, target=None, env=None):
         cmd.append("--fresh")
     cmd.extend(f"-D{key}={value}" for key, value in options.items())
     run(cmd, env=env)
-    cmd = ["cmake", "--build", root, "--parallel", JOBS]
+    cmd = ["cmake", "--build", root, "--parallel", jobs(env)]
     if target:
         cmd += ["--target", target]
     run(cmd, env=env)
@@ -638,9 +650,10 @@ def check_install(root):
                 *platform_flags,
             ]
         )
-        run(["cmake", "--build", target])
+        run(["cmake", "--build", target, "--parallel", jobs()])
         run(["ctest", "--test-dir", target, "--output-on-failure"], output=True)
 
+    run([sys.executable, ROOT / "tests/build_cache.py"], output=True)
     run([sys.executable, ROOT / "tests/project.py"], output=True)
     run([sys.executable, ROOT / "tests/watcher.py"], output=True)
     run([sys.executable, ROOT / "tests/ports.py"], output=True)

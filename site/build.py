@@ -33,7 +33,7 @@ def main():
         ],
         env=env,
     )
-    build.run(["cmake", "--build", OUT / "build", "--parallel", build.JOBS], env=env)
+    build.run(["cmake", "--build", OUT / "build", "--parallel", build.jobs(env)], env=env)
     # Documentation: a validated page per Markdown file for Rift to draw, and
     # the same page as HTML for readers without WebGL and for assistive tech.
     pages = OUT / "docs-pages"

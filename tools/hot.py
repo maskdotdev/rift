@@ -168,7 +168,7 @@ def compile_game(root):
             "--build",
             root,
             "--parallel",
-            build.JOBS,
+            build.jobs(),
             "--target",
             "rift_module",
             "rift_probe",
